@@ -52,12 +52,12 @@ export const SAMPLE_DEFINITION: Definition = {
 /** Sample run: the checks and the assessment are done, the decision chose a review, which is in progress. */
 export function sampleRecords(): Map<string, RecordInfo> {
     const t = new Date(Date.now() - 3600000);
-    const done = (outcome?: string): RecordInfo => ({ state: "Completed", start: t, end: t, outcome, visits: 1 });
+    const done = (outcome?: string): RecordInfo => ({ state: "Completed", start: t, end: t, outcome, visits: 1, outcomes: outcome != null ? [outcome] : [] });
     return new Map<string, RecordInfo>([
         ["credit", done()],
         ["records", done()],
         ["assess", done("Medium")],
         ["review-needed", done("true")],
-        ["review", { state: "InProgress", start: t, visits: 1 }]
+        ["review", { state: "InProgress", start: t, visits: 1, outcomes: [] }]
     ]);
 }

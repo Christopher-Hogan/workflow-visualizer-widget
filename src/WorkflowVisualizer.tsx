@@ -227,13 +227,15 @@ export function WorkflowVisualizer(props: WorkflowVisualizerContainerProps): Rea
         for (const r of data.records) {
             const guid = (r.modelGuid || "").toLowerCase();
             if (!guid) continue;
-            const info: RecordInfo = { state: r.state, outcome: r.outcome, start: toDate(r.start), end: toDate(r.end), due: toDate(r.due), actor: r.actor, visits: 1 };
+            const info: RecordInfo = { state: r.state, outcome: r.outcome, start: toDate(r.start), end: toDate(r.end), due: toDate(r.due), actor: r.actor, visits: 1, outcomes: r.state === "Completed" && r.outcome != null ? [r.outcome] : [] };
             const prev = m.get(guid);
             if (!prev) m.set(guid, info);
             else {
-                // keep the latest run, and count how often the activity ran
-                const latest = info.start && prev.start && info.start.getTime() > prev.start.getTime() ? info : prev;
-                m.set(guid, { ...latest, visits: prev.visits + 1 });
+                // keep the latest run, count how often the activity ran, and keep every completed run's outcome
+                const infoLater = !!(info.start && prev.start && info.start.getTime() > prev.start.getTime());
+                const latest = infoLater ? info : prev;
+                const outcomes = infoLater ? [...prev.outcomes, ...info.outcomes] : [...info.outcomes, ...prev.outcomes];
+                m.set(guid, { ...latest, visits: prev.visits + 1, outcomes });
             }
         }
         return m;

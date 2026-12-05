@@ -34,6 +34,13 @@ export interface RecordInfo {
     due?: Date;
     actor?: string;
     visits: number; // how many times the activity ran (loops / jumps / retries); the rest is the latest run
+    /** Outcomes of every completed run, in run order: a decision reached again through a jump keeps all its branches. */
+    outcomes: string[];
+}
+
+/** Whether any completed run of the activity chose this outcome. */
+export function anyOutcomeMatches(value: string, r: RecordInfo): boolean {
+    return r.outcomes.some(o => outcomeMatches(value, o));
 }
 
 export type StepState = "done" | "current" | "overdue" | "future" | "skipped" | "failed" | "paused" | "aborted";

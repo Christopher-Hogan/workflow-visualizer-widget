@@ -1,7 +1,7 @@
 {
   "name": "workflowvisualizer",
   "widgetName": "WorkflowVisualizer",
-  "version": "0.1.0",
+  "version": "1.0.1",
   "description": "Draws a Mendix workflow instance as a live process diagram.",
   "license": "Apache-2.0",
   "packagePath": "icxfactory",

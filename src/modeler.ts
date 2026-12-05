@@ -3,7 +3,7 @@
 // run state from the activity records.
 // Positions are worked out along the flow (a) and across it (c), then mapped to x/y for the chosen direction.
 
-import { DefActivity, Definition, RecordInfo, StepState, laneForTargeting, outcomeLabel, outcomeMatches } from "./definition";
+import { DefActivity, Definition, RecordInfo, StepState, anyOutcomeMatches, laneForTargeting, outcomeLabel } from "./definition";
 
 export type MKind = "start" | "end" | "card" | "par" | "dec" | "merge" | "join";
 export type MIcon = "user" | "multi" | "mf" | "ai" | "wf" | "timer" | "bell" | "jump" | "step";
@@ -407,7 +407,8 @@ export function buildModelerLayout(def: Definition, records: Map<string, RecordI
         if (n.state === "future") {
             for (const t of n.tags) {
                 const r = records.get(t.sourceId.toLowerCase());
-                if (r && r.state === "Completed" && !outcomeMatches(t.value, r.outcome)) {
+                // not taken only once the latest run is done and no run chose this branch
+                if (r && r.state === "Completed" && !anyOutcomeMatches(t.value, r)) {
                     n.state = "skipped";
                     break;
                 }
@@ -416,8 +417,10 @@ export function buildModelerLayout(def: Definition, records: Map<string, RecordI
     }
     const tagState = (t: Tag): "match" | "miss" | "open" => {
         const r = records.get(t.sourceId.toLowerCase());
-        if (!r || r.state !== "Completed") return "open";
-        return outcomeMatches(t.value, r.outcome) ? "match" : "miss";
+        if (!r) return "open";
+        // a branch is taken if ANY run chose it (decisions reached again through jumps run more than once)
+        if (anyOutcomeMatches(t.value, r)) return "match";
+        return r.state === "Completed" ? "miss" : "open";
     };
     const passThrough = (n: Work): boolean => n.kind === "merge" || n.kind === "join" || (n.kind === "end" && !n.record);
     const started = (s: StepState): boolean => s !== "future" && s !== "skipped";
