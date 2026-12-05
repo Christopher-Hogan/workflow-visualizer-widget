@@ -1,0 +1,378 @@
+/*
+ * Theming: every colour, font and radius comes from a --wfv-* variable.
+ * Layer 1 (default, "App theme"): the app's brand colour family from its Atlas variables: completed badges and the
+ *   taken path in the brand colour, the current step outlined in the accent, upcoming lines grey, overdue in the
+ *   theme's danger colour.
+ * Layer 2: .wfv-scheme-appStatus uses the theme's success colour for completed steps; .wfv-scheme-siemens pins the ICX palette.
+ * Layer 3: the Accent colour property, or any --wfv-* variable set in the app's theme SCSS on .wfv, wins.
+ */
+.wfv {
+    --wfv-surface: var(--bg-color-secondary, #ffffff);
+    --wfv-page: var(--bg-color, #f3f3f0);
+    --wfv-ink: var(--font-color-default, #000028);
+    --wfv-muted: var(--font-color-detail, #51516a);
+    --wfv-line: var(--border-color-default, #d9d9df);
+    --wfv-accent: var(--brand-primary, #00cccc);
+    --wfv-done: var(--brand-primary, #00846e);
+    --wfv-late: var(--brand-danger, #c2402f);
+    --wfv-font: var(--font-family-base, "Segoe UI", system-ui, sans-serif);
+    --wfv-radius: var(--border-radius-default, 2px);
+    --wfv-focus: var(--wfv-accent);
+
+    /* derived; override these only for fine-tuning */
+    --wfv-done-fill: color-mix(in srgb, var(--wfv-done) 11%, var(--wfv-surface));
+    --wfv-done-ink: color-mix(in srgb, var(--wfv-done) 72%, #000000);
+    --wfv-current-fill: color-mix(in srgb, var(--wfv-accent) 38%, #05051c);
+    --wfv-current-ink: #ffffff;
+    --wfv-flow: color-mix(in srgb, var(--wfv-accent) 85%, #000000);
+    --wfv-future: color-mix(in srgb, var(--wfv-muted) 55%, var(--wfv-surface));
+    --wfv-lane-alt: color-mix(in srgb, var(--wfv-page) 60%, var(--wfv-line));
+    --wfv-lane-label-bg: var(--wfv-done-fill);
+    --wfv-lane-label-ink: var(--wfv-done-ink);
+
+    font-family: var(--wfv-font);
+    color: var(--wfv-ink);
+    position: relative;
+}
+
+.wfv.wfv-scheme-appStatus {
+    --wfv-done: var(--brand-success, #00846e);
+}
+
+.wfv.wfv-scheme-siemens {
+    --wfv-surface: #ffffff;
+    --wfv-page: #f3f3f0;
+    --wfv-ink: #000028;
+    --wfv-muted: #51516a;
+    --wfv-line: #d9d9df;
+    --wfv-accent: #00cccc;
+    --wfv-done: #00846e;
+    --wfv-late: #c2402f;
+    --wfv-font: "Segoe UI", system-ui, sans-serif;
+    --wfv-radius: 2px;
+    --wfv-focus: #007f85;
+    --wfv-done-fill: #d9f5ed;
+    --wfv-done-ink: #176342;
+    --wfv-current-fill: #000028;
+    --wfv-flow: #00a3a3;
+    --wfv-future: #a5a5b5;
+    --wfv-lane-alt: #ebebe6;
+    --wfv-lane-label-bg: #d9f5ed;
+    --wfv-lane-label-ink: #005743;
+}
+
+.wfv-empty {
+    padding: 16px;
+    border: 1px dashed var(--wfv-line);
+    border-radius: var(--wfv-radius);
+    color: var(--wfv-muted);
+    font-size: 14px;
+}
+.wfv-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+.wfv-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    /* stays visible while the page scrolls through a tall diagram; pages with a sticky title above the
+       widget set --wfv-sticky-top to that title's height */
+    position: sticky;
+    top: var(--wfv-sticky-top, var(--wfv-auto-sticky-top, 0px));
+    z-index: 5;
+    padding: 8px 0;
+    background: var(--wfv-page);
+}
+.wfv-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 13px;
+}
+.wfv-swatch::before {
+    content: "";
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    margin-right: 6px;
+    vertical-align: -2px;
+    border-radius: var(--wfv-radius);
+    box-sizing: border-box;
+}
+.wfv-swatch-done::before { background: var(--wfv-done-fill); border: 1px solid var(--wfv-done); }
+.wfv-swatch-current::before { background: var(--wfv-current-fill); border: 2px solid var(--wfv-accent); }
+
+.wfv-actions { display: flex; gap: 8px; margin-left: auto; } /* stays right when the legend is hidden */
+/* instance selector: only rendered when the context object has more than one workflow instance */
+.wfv-instance { display: flex; min-width: 0; max-width: 100%; margin: 0; }
+.wfv-instance-select {
+    min-height: 40px;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0 32px 0 12px;
+    border: 1px solid var(--wfv-line);
+    border-radius: var(--wfv-radius);
+    background: var(--wfv-surface);
+    color: var(--wfv-ink);
+    font: 600 14px var(--wfv-font);
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+.wfv-instance-select:focus-visible { outline: 3px solid var(--wfv-focus); outline-offset: 4px; }
+.wfv-btn {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--wfv-line);
+    border-radius: var(--wfv-radius);
+    background: var(--wfv-surface);
+    color: var(--wfv-ink);
+    font: 600 14px var(--wfv-font);
+    cursor: pointer;
+}
+.wfv-btn-on { background: var(--wfv-current-fill); border-color: var(--wfv-current-fill); color: var(--wfv-current-ink); }
+
+.wfv-btn:focus-visible { outline: 3px solid var(--wfv-focus); outline-offset: 4px; }
+
+.wfv-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: auto; /* capped at the room below the pinned toolbar, so both scrollbars stay on screen */
+    border: 1px solid var(--wfv-line);
+    border-radius: var(--wfv-radius);
+    background: var(--wfv-page);
+}
+.wfv-canvas {
+    position: relative;
+    transform-origin: 0 0;
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.wfv-sizer { position: relative; overflow: clip; } /* clip, not hidden: hidden would become the sticky lane names' scroll box */
+
+@media (prefers-reduced-motion: reduce) {
+    .wfv-canvas { transition: none; }
+}
+/* Never let a wide process stretch the host page: the diagram scrolls inside its own viewport. */
+.wfv { display: block; width: 100%; max-width: 100%; min-width: 0; contain: inline-size; }
+
+/* ---- zoom controls ---- */
+.wfv-zoom { display: inline-flex; align-items: center; gap: 4px; padding-left: 8px; margin-left: 4px; border-left: 1px solid var(--wfv-line); }
+.wfv-zoom-btn { min-width: 32px; padding-left: 0; padding-right: 0; font-size: 16px; line-height: 1; }
+.wfv-zoom-level { min-width: 44px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--wfv-muted); }
+.wfv-btn:disabled { opacity: 0.45; cursor: default; }
+
+/* ---- grab to pan ---- */
+/* vector hand cursors (crisp at any DPI); the system cursors are the fallback */
+.wfv-viewport { --wfv-cursor-grab: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cg stroke=%22%23ffffff%22 stroke-width=%224.5%22%3E%3Cpath d=%22M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2%22/%3E%3Cpath d=%22M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2%22/%3E%3Cpath d=%22M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8%22/%3E%3Cpath d=%22M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15%22/%3E%3C/g%3E%3Cg stroke=%22%231f2937%22 stroke-width=%221.8%22%3E%3Cpath d=%22M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2%22/%3E%3Cpath d=%22M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2%22/%3E%3Cpath d=%22M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8%22/%3E%3Cpath d=%22M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15%22/%3E%3C/g%3E%3C/svg%3E") 12 12, grab; --wfv-cursor-grabbing: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cg stroke=%22%23ffffff%22 stroke-width=%224.5%22%3E%3Cpath d=%22M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4%22/%3E%3Cpath d=%22M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2%22/%3E%3Cpath d=%22M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5%22/%3E%3Cpath d=%22M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2%22/%3E%3Cpath d=%22M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0%22/%3E%3C/g%3E%3Cg stroke=%22%231f2937%22 stroke-width=%221.8%22%3E%3Cpath d=%22M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4%22/%3E%3Cpath d=%22M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2%22/%3E%3Cpath d=%22M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5%22/%3E%3Cpath d=%22M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2%22/%3E%3Cpath d=%22M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0%22/%3E%3C/g%3E%3C/svg%3E") 12 12, grabbing; cursor: var(--wfv-cursor-grab); }
+.wfv-viewport.wfv-panning { cursor: var(--wfv-cursor-grabbing); user-select: none; }
+.wfv-viewport.wfv-panning * { cursor: var(--wfv-cursor-grabbing) !important; }
+.wfv-viewport .wfv-m-node { cursor: pointer; } /* the open hand is for empty canvas */
+
+/* covers the gap between the top of the scroll area (or a pinned title) and the pinned toolbar */
+.wfv-toolbar::before {
+    content: "";
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    bottom: 100%;
+    height: var(--wfv-sticky-cover, 0px);
+    background: var(--wfv-page);
+    pointer-events: none;
+}
+
+.wfv-legend-sep { width: 1px; height: 16px; background: var(--wfv-line); margin: 0 4px; }
+
+/* ---- icon-only toolbar buttons (label in title tooltip + aria-label) ---- */
+.wfv-icon-btn { width: 40px; min-width: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.wfv-icon-btn svg { display: block; }
+
+/* close (X) at the right end of the toolbar, separated from the zoom group */
+.wfv-close-btn { margin-left: 4px; }
+.wfv-zoom + .wfv-close-btn { margin-left: 8px; }
+.wfv-close-btn:hover:not(:disabled) { color: var(--brand-danger, #d32f2f); border-color: color-mix(in srgb, var(--brand-danger, #d32f2f) 40%, var(--wfv-line)); }
+
+/* ---- the diagram: the definition drawn like the Studio Pro workflow editor ---- */
+.wfv {
+    --wfv-m-user: #2f6fe0;
+    --wfv-m-flow: #0f8f9f;
+    --wfv-m-ai: #8a4fd8;
+    --wfv-m-misc: var(--wfv-muted);
+    --wfv-m-gate: #e08a00;
+    --wfv-m-start: #2e9e5b;
+    --wfv-m-end: #d6404e;
+    --wfv-m-ed-line: #c4c5cc;
+    --wfv-m-ed-ink: #5c6070;
+    --wfv-m-path: var(--wfv-flow);
+}
+.wfv-seg { display: inline-flex; }
+.wfv-seg .wfv-btn { border-radius: 0; }
+.wfv-seg .wfv-btn + .wfv-btn { border-left-width: 0; }
+.wfv-seg .wfv-btn:first-child { border-radius: var(--wfv-radius) 0 0 var(--wfv-radius); }
+.wfv-seg .wfv-btn:last-child { border-radius: 0 var(--wfv-radius) var(--wfv-radius) 0; }
+.wfv-legend-line { display: inline-flex; align-items: center; gap: 6px; }
+.wfv-legend-line::before { content: ""; width: 18px; border-top: 2px solid var(--wfv-m-path); }
+.wfv-legend-line.wfv-legend-future::before { border-top-color: var(--wfv-future); }
+.wfv-legend-line.wfv-legend-nt::before { border-top: 2px dashed var(--wfv-future); opacity: 0.7; }
+
+.wfv-modeler { display: block; font-family: var(--wfv-font); overflow: visible; }
+.wfv-modeler text { fill: var(--wfv-ink); }
+.wfv-m-cap { font-size: 12.5px; font-weight: 600; }
+.wfv-m-evl { font-size: 12px; fill: var(--wfv-muted) !important; }
+.wfv-m-sub { font-size: 10.5px; font-family: ui-monospace, Consolas, monospace; fill: var(--wfv-muted) !important; }
+.wfv-m-halo { paint-order: stroke; stroke: var(--wfv-page); stroke-width: 4px; stroke-linejoin: round; }
+
+.wfv-m-lane-a { fill: var(--wfv-surface); }
+.wfv-m-lane-b { fill: var(--wfv-lane-alt); }
+.wfv-m-lane-line { stroke: var(--wfv-line); }
+
+.wfv-m-edge { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
+.wfv-m-edge-future { stroke: var(--wfv-future); }
+.wfv-m-edge-taken { stroke: var(--wfv-m-path); stroke-width: 2.25; }
+.wfv-m-edge-nt { stroke: var(--wfv-future); stroke-dasharray: 5 4; opacity: 0.6; }
+.wfv-m-arrowhead { fill: var(--wfv-future); }
+.wfv-m-arrowhead-taken { fill: var(--wfv-m-path); }
+.wfv-m-pill rect { fill: var(--wfv-surface); stroke: var(--wfv-line); }
+.wfv-modeler .wfv-m-pill text { font-size: 11px; fill: var(--wfv-muted); }
+.wfv-m-pill-chosen rect { fill: color-mix(in srgb, var(--wfv-m-path) 12%, var(--wfv-surface)); stroke: var(--wfv-m-path); }
+.wfv-modeler .wfv-m-pill-chosen text { fill: var(--wfv-m-path); font-weight: 600; }
+.wfv-m-pill-nt { opacity: 0.55; }
+
+.wfv-m-box { fill: var(--wfv-surface); stroke: var(--wfv-line); }
+.wfv-m-current .wfv-m-box, .wfv-m-paused .wfv-m-box { stroke: var(--wfv-accent); stroke-width: 2; }
+.wfv-m-overdue .wfv-m-box { stroke: var(--wfv-late); stroke-width: 2; }
+.wfv-m-failed .wfv-m-box, .wfv-m-aborted .wfv-m-box { stroke: var(--wfv-late); }
+.wfv-m-skipped { opacity: 0.5; }
+.wfv-m-skipped .wfv-m-box { stroke-dasharray: 4 3; }
+.wfv-m-ring { fill: none; stroke: var(--wfv-accent); opacity: 0.35; }
+.wfv-m-overdue .wfv-m-ring { stroke: var(--wfv-late); }
+@media (prefers-reduced-motion: no-preference) {
+    .wfv-m-ring{ animation: wfv-m-pulse 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+}
+@keyframes wfv-m-pulse { from { opacity: 0.5; transform: scale(1); } to { opacity: 0; transform: scale(1.06); } }
+
+/* Cards style: coloured icon tile per activity type */
+.wfv-m-tone-user { --wfv-m-tone: var(--wfv-m-user); }
+.wfv-m-tone-flow { --wfv-m-tone: var(--wfv-m-flow); }
+.wfv-m-tone-ai { --wfv-m-tone: var(--wfv-m-ai); }
+.wfv-m-tone-misc { --wfv-m-tone: var(--wfv-m-misc); }
+.wfv-m-tile { fill: color-mix(in srgb, var(--wfv-m-tone, var(--wfv-muted)) 14%, var(--wfv-surface)); }
+.wfv-m-glyph { color: var(--wfv-m-tone, var(--wfv-muted)); overflow: visible; }
+.wfv-m-gate { fill: color-mix(in srgb, var(--wfv-m-gate) 14%, var(--wfv-surface)); stroke: var(--wfv-m-gate); stroke-width: 1.5; }
+.wfv-m-gate-plus { stroke: var(--wfv-m-gate); stroke-width: 2.2; stroke-linecap: round; }
+.wfv-modeler .wfv-m-gate-mark { fill: var(--wfv-m-gate); font-weight: 700; font-size: 15px; }
+.wfv-m-event { fill: var(--wfv-surface); stroke: var(--wfv-m-start); stroke-width: 2; }
+.wfv-m-end .wfv-m-event { stroke: var(--wfv-m-end); stroke-width: 4; }
+.wfv-m-event-mark { fill: var(--wfv-m-start); }
+.wfv-m-end .wfv-m-event-mark { fill: var(--wfv-m-end); }
+.wfv-m-merge { fill: var(--wfv-surface); stroke: var(--wfv-future); stroke-width: 2; }
+.wfv-m-done .wfv-m-merge { stroke: var(--wfv-m-path); }
+
+/* Editor style: grey square tiles with the caption underneath, no arrowheads, like Studio Pro */
+.wfv-m-editor .wfv-m-box { stroke: var(--wfv-m-ed-line); stroke-width: 2; }
+.wfv-m-editor .wfv-m-glyph { color: var(--wfv-m-ed-ink); }
+.wfv-modeler.wfv-m-editor .wfv-m-cap { font-size: 13px; fill: var(--wfv-m-ed-ink); }
+.wfv-m-editor .wfv-m-edge { stroke-width: 2; }
+.wfv-m-editor .wfv-m-edge-future, .wfv-m-editor .wfv-m-edge-nt { stroke: var(--wfv-m-ed-line); }
+.wfv-m-editor .wfv-m-gate { fill: var(--wfv-surface); stroke: var(--wfv-m-ed-line); stroke-width: 2; }
+.wfv-m-editor .wfv-m-gate-plus { stroke: var(--wfv-m-ed-ink); stroke-width: 1.6; }
+.wfv-modeler.wfv-m-editor .wfv-m-gate-mark { fill: var(--wfv-m-ed-ink); }
+.wfv-m-editor .wfv-m-event, .wfv-m-editor .wfv-m-end .wfv-m-event { stroke: var(--wfv-m-ed-ink); }
+.wfv-m-editor .wfv-m-event-mark, .wfv-m-editor .wfv-m-end .wfv-m-event-mark { fill: var(--wfv-m-ed-ink); }
+
+/* status badges */
+.wfv-m-badge circle { fill: var(--wfv-done); }
+.wfv-m-badge path { stroke: #ffffff; }
+.wfv-m-badge-current circle, .wfv-m-badge-paused circle { fill: var(--wfv-accent); }
+.wfv-m-badge-overdue circle, .wfv-m-badge-failed circle { fill: var(--wfv-late); }
+.wfv-modeler .wfv-m-badge circle.wfv-m-badge-core { fill: #ffffff; }
+
+/* run status off: the plain model */
+.wfv-m-nostatus .wfv-m-badge, .wfv-m-nostatus .wfv-m-ring { display: none; }
+.wfv-m-nostatus .wfv-m-edge-taken { stroke: var(--wfv-future); stroke-width: 1.5; }
+.wfv-m-nostatus.wfv-m-editor .wfv-m-edge-taken { stroke: var(--wfv-m-ed-line); stroke-width: 2; }
+.wfv-m-nostatus .wfv-m-edge-nt { stroke-dasharray: none; opacity: 1; }
+.wfv-m-nostatus .wfv-m-skipped { opacity: 1; }
+.wfv-m-nostatus .wfv-m-skipped .wfv-m-box { stroke-dasharray: none; }
+.wfv-m-nostatus .wfv-m-box { stroke: var(--wfv-line) !important; stroke-width: 1 !important; }
+.wfv-m-nostatus.wfv-m-editor .wfv-m-box { stroke: var(--wfv-m-ed-line) !important; stroke-width: 2 !important; }
+.wfv-m-nostatus .wfv-m-pill-chosen rect { fill: var(--wfv-surface); stroke: var(--wfv-line); }
+.wfv-modeler.wfv-m-nostatus .wfv-m-pill-chosen text { fill: var(--wfv-muted); font-weight: 400; }
+.wfv-m-nostatus .wfv-m-pill-nt { opacity: 1; }
+.wfv-m-nostatus .wfv-m-done .wfv-m-merge { stroke: var(--wfv-future); }
+
+/* layout changes: steps glide to their new place; lines, labels and lanes fade out and back in */
+@media (prefers-reduced-motion: no-preference) {
+    .wfv-m-node { transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .wfv-m-fade { transition: opacity 0.2s ease-out; }
+    .wfv-m-morphing .wfv-m-fade { opacity: 0; transition: opacity 0.08s; }
+    .wfv-m-lanes { animation: wfv-m-fade-in 0.3s ease-out; }
+}
+@keyframes wfv-m-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* pinned lane names (HTML over the diagram, sized with the zoom) */
+.wfv-lane-heads { position: absolute; left: 0; top: 0; pointer-events: none; }
+.wfv-lane-track { position: absolute; box-sizing: border-box; padding: calc(10px * var(--wfv-z, 1)); overflow: clip; }
+.wfv-lane-head {
+    position: sticky;
+    top: calc(10px * var(--wfv-z, 1));
+    left: calc(10px * var(--wfv-z, 1));
+    display: inline-block;
+    padding: calc(1px * var(--wfv-z, 1)) calc(7px * var(--wfv-z, 1));
+    border-radius: calc(4px * var(--wfv-z, 1));
+    background: var(--wfv-lane-label-bg);
+    color: var(--wfv-lane-label-ink);
+    font: 600 calc(11px * var(--wfv-z, 1)) / 1.45 var(--wfv-font);
+    white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+    /* a new layout remounts the names: they come back once the steps have settled */
+    .wfv-lane-heads { animation: wfv-m-fade-in 0.25s ease-out 0.35s both; }
+}
+
+/* hover card for a step: even border, slightly rounded corners */
+.wfv-step-tip {
+    position: fixed;
+    z-index: 1000;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid var(--wfv-line);
+    border-radius: 6px;
+    background: var(--wfv-surface);
+    color: var(--wfv-ink);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+    font: 13px/1.45 var(--wfv-font);
+    pointer-events: none;
+}
+.wfv-step-tip-title { font-weight: 600; }
+.wfv-step-tip-kind { color: var(--wfv-muted); font-size: 12px; margin-bottom: 6px; }
+.wfv-step-tip-rows { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; padding-top: 6px; border-top: 1px solid var(--wfv-line); }
+/* scoped tightly: app themes (Atlas) style dl/dt/dd */
+.wfv-step-tip .wfv-step-tip-rows dt { margin: 0; color: var(--wfv-muted); font-weight: 400; }
+.wfv-step-tip .wfv-step-tip-rows dd { margin: 0; min-width: 0; color: var(--wfv-ink); font-weight: 400; overflow-wrap: break-word; }
+
+/* ---- Studio Pro Design mode preview (sample process, scaled to the widget's width) ---- */
+.wfv-preview { border: 1px solid var(--wfv-line); border-radius: var(--wfv-radius); background: var(--wfv-page); padding: 8px; }
+.wfv-preview-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 2px 8px; }
+.wfv-preview-title { font-weight: 600; font-size: 14px; }
+.wfv-preview-meta { color: var(--wfv-muted); font-size: 12px; }
+.wfv-preview-canvas { display: flex; justify-content: center; padding: 8px; border: 1px solid var(--wfv-line); border-radius: var(--wfv-radius); background: var(--wfv-page); }
+.wfv-preview-stage { position: relative; height: 380px; max-width: 100%; }
+.wfv-preview-stage .wfv-modeler { width: 100%; height: 100%; }
+.wfv-preview-lane {
+    position: absolute;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: var(--wfv-lane-label-bg);
+    color: var(--wfv-lane-label-ink);
+    font: 600 11px / 1.45 var(--wfv-font);
+    white-space: nowrap;
+}

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<widget id="icxfactory.workflowvisualizer.WorkflowVisualizer" pluginWidget="true" needsEntityContext="false" offlineCapable="false"
+        supportedPlatform="Web"
+        xmlns="http://www.mendix.com/widget/1.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.mendix.com/widget/1.0/ ../node_modules/mendix/custom_widget.xsd">
+    <name>Workflow visualizer</name>
+    <description>Draws a workflow instance the way the Studio Pro workflow editor does, with live run status: completed, current, upcoming and skipped steps.</description>
+    <helpUrl></helpUrl>
+    <properties>
+        <propertyGroup caption="Data">
+            <propertyGroup caption="Workflow">
+                <property key="context" type="datasource" isList="false" required="true">
+                    <caption>Workflow context object</caption>
+                    <description>The workflow's context object. Normally the enclosing data view's object (choose the data view as the source); a page parameter, an association from it, or a microflow/nanoflow also work. The widget finds the object's workflow instance and definition by itself.</description>
+                </property>
+                <property key="workflowName" type="string" required="false">
+                    <caption>Workflow name</caption>
+                    <description>Optional qualified name, e.g. MyModule.WF_Approval. Needed only when the context entity is used by more than one workflow, or to show the diagram before the workflow has started.</description>
+                </property>
+            </propertyGroup>
+        </propertyGroup>
+        <propertyGroup caption="Display">
+            <propertyGroup caption="View">
+                <property key="modelerStyle" type="enumeration" defaultValue="cards">
+                    <caption>Style</caption>
+                    <description>Cards: wide cards with a coloured icon per activity type. Editor: grey square tiles with the caption underneath, like Studio Pro.</description>
+                    <enumerationValues>
+                        <enumerationValue key="cards">Cards</enumerationValue>
+                        <enumerationValue key="editor">Editor</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="modelerDirection" type="enumeration" defaultValue="vertical">
+                    <caption>Direction</caption>
+                    <description>Top to bottom or left to right, as in the Studio Pro workflow editor.</description>
+                    <enumerationValues>
+                        <enumerationValue key="vertical">Vertical</enumerationValue>
+                        <enumerationValue key="horizontal">Horizontal</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="modelerStatus" type="boolean" defaultValue="true">
+                    <caption>Show run status</caption>
+                    <description>Completed badges, the taken path and branches not taken. Off shows the plain model.</description>
+                </property>
+                <property key="showViewToggle" type="boolean" defaultValue="false">
+                    <caption>Show view switches</caption>
+                    <description>Lets end users change the style, direction and run status from the toolbar.</description>
+                </property>
+            </propertyGroup>
+            <propertyGroup caption="Layout">
+                <property key="swimlanes" type="boolean" defaultValue="true">
+                    <caption>Swimlanes</caption>
+                    <description>One band per role (from user-task targeting) plus a System lane.</description>
+                </property>
+                <property key="showLaneToggle" type="boolean" defaultValue="false">
+                    <caption>Show swimlane toggle</caption>
+                    <description>Lets end users switch swimlanes on or off.</description>
+                </property>
+                <property key="initialZoom" type="enumeration" defaultValue="fit">
+                    <caption>Initial zoom</caption>
+                    <description>Fit: the process fits the width of the widget (never larger than 100%); a tall process scrolls inside the widget. Users can zoom with the toolbar or Ctrl + mouse wheel.</description>
+                    <enumerationValues>
+                        <enumerationValue key="fit">Fit to window</enumerationValue>
+                        <enumerationValue key="actual">100%</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="focusCurrent" type="enumeration" defaultValue="off">
+                    <caption>Focus current step</caption>
+                    <description></description>
+                    <enumerationValues>
+                        <enumerationValue key="off">Off</enumerationValue>
+                        <enumerationValue key="onLoad">On load</enumerationValue>
+                    </enumerationValues>
+                </property>
+            </propertyGroup>
+            <propertyGroup caption="Colours">
+                <property key="colorScheme" type="enumeration" defaultValue="app">
+                    <caption>Colour scheme</caption>
+                    <description>App theme: the app's brand colour for completed steps and the taken path, plus its font and corner radius. App status colours: the theme's success colour for completed steps instead. Siemens pins the ICX palette.</description>
+                    <enumerationValues>
+                        <enumerationValue key="app">App theme</enumerationValue>
+                        <enumerationValue key="appStatus">App status colours</enumerationValue>
+                        <enumerationValue key="siemens">Siemens</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="accentColor" type="string" required="false">
+                    <caption>Accent colour</caption>
+                    <description>Optional CSS colour for the current step, e.g. #00cccc. Empty uses the scheme's accent. For full control, set --wfv-* variables on .wfv in the app's theme.</description>
+                </property>
+            </propertyGroup>
+            <propertyGroup caption="Actions">
+                <property key="closeAction" type="action" required="false">
+                    <caption>Close action</caption>
+                    <description>Shows an X button at the right end of the toolbar that runs this action. Typically "Close page". Leave "Do nothing" to hide the button.</description>
+                </property>
+            </propertyGroup>
+            <propertyGroup caption="Refresh">
+                <property key="refreshInterval" type="integer" defaultValue="10">
+                    <caption>Refresh interval (seconds)</caption>
+                    <description>0 turns refresh off. Polls the workflow state; pauses when every step has ended.</description>
+                </property>
+            </propertyGroup>
+        </propertyGroup>
+    </properties>
+</widget>
