@@ -1,8 +1,10 @@
 import { MouseEvent, ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import classNames from "classnames";
 
-import { CARD_H, CARD_W, MIcon, MNode, ModelerLayout, TILE } from "./modeler";
-import { STATE_WORD, StepState, formatTime, outcomeLabel } from "./definition";
+import { CARD_H, CARD_W, MIcon, MNode, ModelerLayout, StepHeat, TILE } from "./modeler";
+import { CompareBreakdown, isFlagged } from "./CompareView";
+import { CompareBand, StepCompare } from "./compare";
+import { RecordInfo, STATE_WORD, StepState, formatSpan, formatTime, outcomeLabel } from "./definition";
 
 const TYPE_NAME: Record<MIcon, string> = {
     user: "User task",
@@ -24,23 +26,82 @@ export interface StepTipTarget {
     rect: DOMRect; // the step on screen
 }
 
+/** Step fill on the duration scale: a blend of the two heat colours (set with --wfv-heat-low / --wfv-heat-high). */
+export function heatFill(t: number): string {
+    const pct = Math.round(Math.max(0, Math.min(1, t)) * 100);
+    return `color-mix(in oklab, var(--wfv-m-heat-high) ${pct}%, var(--wfv-m-heat-low))`;
+}
+
+/** Flow analysis part of a step's hover card: who completed it and which outcomes, as shares of completions. */
+export function HeatBreakdown({ heat }: { heat: StepHeat }): ReactElement | null {
+    const total = heat.completions ?? 0;
+    if (!total) return null;
+    const block = (title: string, rows: Array<[string, number]> | undefined): ReactElement | null =>
+        rows && rows.length ? (
+            <div className="wfv-tip-bd">
+                <div className="wfv-tip-bd-title">{title}</div>
+                {rows.map(([name, count]) => {
+                    const pct = Math.round((count / total) * 100);
+                    return (
+                        <div key={name} className="wfv-tip-bd-row">
+                            <span className="wfv-tip-bd-name">{name}</span>
+                            <span className="wfv-tip-bd-bar"><span style={{ width: `${pct}%` }} /></span>
+                            <span className="wfv-tip-bd-pct">{pct}%</span>
+                            <span className="wfv-tip-bd-n">{count}</span>
+                        </div>
+                    );
+                })}
+            </div>
+        ) : null;
+    return (
+        <div className="wfv-tip-heat">
+            <div className="wfv-tip-bd-sum">
+                {total} completions · <span className="wfv-tip-stat">{heat.stat ?? "median"}</span> <span className="wfv-tip-val">{heat.label}</span> in step
+            </div>
+            {block("Completed by", heat.users)}
+            {block("Outcome", heat.outcomes)}
+            {heat.votes && (
+                <div className="wfv-tip-bd">
+                    <div className="wfv-tip-bd-title">Votes by person</div>
+                    {heat.votes.map(([user, , split]) => (
+                        <div key={user} className="wfv-tip-vote">
+                            <span className="wfv-tip-bd-name">{user}</span>
+                            <span className="wfv-tip-vote-split">{split}</span>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
 /** Hover card for a step: what it is, and what happened to it. */
-export function StepTip({ node: n, rect, bounds }: StepTipTarget & { bounds?: DOMRect }): ReactElement {
+export function StepTip({ node: n, rect, bounds, band }: StepTipTarget & { bounds?: DOMRect; band?: CompareBand }): ReactElement {
     const kind = n.icon ? TYPE_NAME[n.icon] : n.kind === "dec" ? "Decision" : n.kind === "par" ? "Parallel split" : n.kind === "join" ? "Parallel join" : n.kind === "start" ? "Start" : "End";
     const rows: Array<[string, string]> = [];
     if (n.microflow) rows.push(["Microflow", n.microflow]);
     if (n.workflow) rows.push(["Workflow", n.workflow]);
     if (n.taskPage) rows.push(["Page", n.taskPage]);
     if (n.detail) rows.push(["Expression", n.detail]);
-    rows.push(["State", STATE_WORD[n.state]]);
     const r = n.record;
-    if (r) {
+    // a multi-user task: who voted what; when it ran more than once, grouped by run with each run's own times and result
+    const votes = r && r.votes && (r.votes.length > 1 || n.icon === "multi") ? r.votes : undefined;
+    const byRun = !!(r && votes && r.runs && r.runs.length > 1);
+    rows.push(["State", byRun && r ? `${STATE_WORD[n.state]} \u00b7 ran ${r.visits} times` : STATE_WORD[n.state]]);
+    if (byRun && r && r.runs) {
+        const first = r.runs[0].start;
+        const last = r.runs[r.runs.length - 1];
+        rows.push(["Period", formatSpan(first, last.end)]);
+        if (r.due) rows.push(["Due", formatTime(r.due)]);
+    } else if (r) {
         if (r.start) rows.push(["Started", formatTime(r.start)]);
         if (r.end) rows.push(["Finished", formatTime(r.end)]);
         // the record's actor is whoever acted on the step last (not necessarily its assignee)
         if (r.actor) rows.push([n.state === "done" ? "Completed by" : "Last action by", r.actor]);
         if (r.due) rows.push(["Due", formatTime(r.due)]);
-        if (r.outcome) rows.push(["Outcome", outcomeLabel(r.outcome) ?? r.outcome]);
+        // a decision or task reached more than once (jumps, rework loops): every run's outcome, in run order
+        if (r.outcomes.length > 1) rows.push(["Outcomes", r.outcomes.map((o, i) => `${i + 1}. ${outcomeLabel(o) ?? o}`).join("  ")]);
+        else if (r.outcome) rows.push(["Outcome", outcomeLabel(r.outcome) ?? r.outcome]);
         if (r.visits > 1) rows.push(["Runs", String(r.visits)]);
     }
     // Below the step, or above it when the card does not fit there; kept inside the widget (an app sidebar may
@@ -67,8 +128,100 @@ export function StepTip({ node: n, rect, bounds }: StepTipTarget & { bounds?: DO
                     <dd key={`${k}-v`}>{v.split(/(?<=[._])/).map((part, i) => [i > 0 && <wbr key={i} />, part])}</dd>
                 ])}
             </dl>
+            {votes && byRun && r && <RunVotes record={r} />}
+            {votes && !byRun && (
+                <div className="wfv-tip-bd">
+                    <div className="wfv-tip-bd-title">Votes</div>
+                    {votes.map((v, i) => [
+                        votes.some(o => o.run !== v.run) && (i === 0 || votes[i - 1].run !== v.run) ? (
+                            <div key={`r${i}`} className="wfv-tip-vote-run">{`Run ${v.run}`}</div>
+                        ) : null,
+                        <div key={i} className="wfv-tip-vote">
+                            <span className="wfv-tip-bd-name">{v.user}</span>
+                            <span className="wfv-tip-vote-split">
+                                {v.outcome ? outcomeLabel(v.outcome) ?? v.outcome : ""}
+                                {v.time ? <span className="wfv-tip-vote-time">{formatTime(v.time)}</span> : null}
+                            </span>
+                        </div>
+                    ])}
+                </div>
+            )}
+            {n.cmp && <CompareBreakdown c={n.cmp} band={band ?? "mid"} />}
+            {n.heat && <HeatBreakdown heat={n.heat} />}
         </div>
     );
+}
+
+/** Shown runs of a looping multi-user task; older ones fold into one line. */
+const RUNS_SHOWN = 3;
+
+/** A looping multi-user task's votes, newest run first: each run's result and times, then who voted what. */
+function RunVotes({ record: r }: { record: RecordInfo }): ReactElement {
+    const runs = r.runs ?? [];
+    const label = (o?: string): string => (o ? outcomeLabel(o) ?? o : "");
+    const order = runs.map((_, i) => i).reverse();
+    const shown = order.slice(0, RUNS_SHOWN);
+    const folded = order.slice(RUNS_SHOWN);
+    const tally = new Map<string, number>();
+    folded.forEach(i => {
+        const o = label(runs[i].outcome) || STATE_WORD_OF(runs[i].state);
+        tally.set(o, (tally.get(o) ?? 0) + 1);
+    });
+    return (
+        <div className="wfv-tip-bd">
+            <div className="wfv-tip-bd-title">Votes by run</div>
+            {shown.map(i => {
+                const run = runs[i];
+                const mine = (r.votes ?? []).filter(v => v.run === i + 1);
+                const result = label(run.outcome);
+                // a split vote: the header says how many went with the result
+                const split = new Set(mine.map(v => v.outcome)).size > 1;
+                const agree = mine.filter(v => v.outcome === run.outcome).length;
+                const head = result ? (split ? `${result} \u00b7 ${agree} of ${mine.length}` : result) : STATE_WORD_OF(run.state);
+                return (
+                    <div key={i} className="wfv-tip-run">
+                        <div className="wfv-tip-run-head">
+                            <span className="wfv-tip-run-no">{`Run ${i + 1}`}</span>
+                            <span className="wfv-tip-run-result">{head}</span>
+                            <span className="wfv-tip-run-time">{formatSpan(run.start, run.end)}</span>
+                        </div>
+                        {mine.length === 0 ? <div className="wfv-tip-vote wfv-tip-vote-none">No votes recorded</div> : null}
+                        {mine.map((v, j) => (
+                            <div key={j} className={classNames("wfv-tip-vote", { "wfv-tip-vote-odd": !!run.outcome && !!v.outcome && v.outcome !== run.outcome })}>
+                                <span className="wfv-tip-bd-name">{v.user}</span>
+                                <span className="wfv-tip-vote-split">
+                                    {label(v.outcome)}
+                                    {v.time ? <span className="wfv-tip-vote-time">{run.start && run.start.toDateString() === v.time.toDateString() ? v.time.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : formatTime(v.time)}</span> : null}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                );
+            })}
+            {folded.length > 0 && (
+                <div className="wfv-tip-run-more">
+                    {`+${folded.length} earlier run${folded.length > 1 ? "s" : ""}: ${[...tally].map(([o, k]) => `${o} \u00d7${k}`).join(", ")}`}
+                </div>
+            )}
+        </div>
+    );
+}
+
+const STATE_WORD_OF = (state: string): string => (state === "Completed" ? "Completed" : state === "InProgress" || state === "Paused" ? "In progress" : state);
+
+/** The figure on a step in compare mode: kept short to fit the card's corner. */
+function shortVerdict(c: StepCompare): string {
+    if (c.onlyHere) return "only here";
+    const n = c.runHours.length;
+    if (n > 1 && c.slowRuns) return `${c.slowRuns} of ${n} slow`;
+    if (n > 1 && c.fastRuns) return `${c.fastRuns} of ${n} fast`;
+    if (c.runs > c.usualRuns && c.state !== "skip") return `ran ${c.runs}×${c.state === "slow" || c.state === "spike" ? " · slow" : ""}`;
+    const m = /^([\d.]+)× (slower|faster)/.exec(c.label);
+    if (m) return `${m[1]}× ${m[2]}`;
+    if (c.state === "spike") return "1 slow run";
+    if (c.state === "loop") return c.runs > c.usualRuns ? `ran ${c.runs}×` : "rare";
+    if (c.state === "skip") return "skipped";
+    return "";
 }
 
 /** 16x16 outline glyphs; the Call microflow glyph is the Studio Pro play-in-circle. */
@@ -171,8 +324,19 @@ function Badge({ x, y, state }: { x: number; y: number; state: StepState }): Rea
 
 type TipHandler = (target: StepTipTarget | null) => void;
 
-function renderNode(n: MNode, editor: boolean, horizontal: boolean, onTip?: TipHandler): ReactElement {
-    const cls = classNames("wfv-m-node", `wfv-m-${n.kind}`, `wfv-m-${n.state}`, n.icon && !editor ? `wfv-m-tone-${TONE[n.icon]}` : undefined);
+/** The "open" mark on a Call workflow step: a box with an arrow into it, drawn with its bottom-right corner at (x, y). */
+function OpenMark({ x, y }: { x: number; y: number }): ReactElement {
+    return (
+        <g className="wfv-m-open" transform={`translate(${x - 18}, ${y - 18})`}>
+            <rect width={16} height={16} rx={4} />
+            <path d="M5 11 11 5M6.5 5H11v4.5" />
+        </g>
+    );
+}
+
+function renderNode(n: MNode, editor: boolean, horizontal: boolean, onTip?: TipHandler, onOpen?: (n: MNode) => void): ReactElement {
+    const drill = !!(onOpen && n.workflow && n.kind === "card");
+    const cls = classNames("wfv-m-node", `wfv-m-${n.kind}`, `wfv-m-${n.state}`, n.icon && !editor ? `wfv-m-tone-${TONE[n.icon]}` : undefined, { "wfv-m-drill": drill });
     const live = n.state === "current" || n.state === "overdue" || n.state === "paused";
     // drawn around (0, 0) and moved into place with a transform, so a new layout glides each step to its spot
     const cx = 0;
@@ -185,14 +349,20 @@ function renderNode(n: MNode, editor: boolean, horizontal: boolean, onTip?: TipH
                   onMouseLeave: () => onTip(null)
               }
             : {};
+    if (drill && onOpen) Object.assign(hover, { onClick: () => onOpen(n) });
     if (n.kind === "card" && n.icon) {
         if (editor) {
             const x = cx - TILE / 2;
             const y = cy - TILE / 2;
             return (
-                <g key={n.id} className={cls} style={pos} {...hover}>
+                <g key={n.id} className={cls} style={pos} data-step={n.id} {...hover}>
                     {live && <rect x={x - 3} y={y - 3} width={TILE + 6} height={TILE + 6} rx={6} className="wfv-m-ring" />}
-                    <rect x={x} y={y} width={TILE} height={TILE} rx={4} className="wfv-m-box" />
+                    <rect x={x} y={y} width={TILE} height={TILE} rx={4} className={classNames("wfv-m-box", n.cmp && `wfv-m-cmp-${n.cmp.state}`)} style={n.heat ? { fill: heatFill(n.heat.t) } : undefined} />
+                    {n.cmp && isFlagged(n.cmp) && (
+                        <text x={cx} y={y - 8} textAnchor="middle" className={classNames("wfv-m-cmp-figure", `wfv-m-cmp-t-${n.cmp.state}`, "wfv-m-halo")}>
+                            {shortVerdict(n.cmp)}
+                        </text>
+                    )}
                     <svg x={cx - 16} y={cy - 16} width={32} height={32} viewBox="0 0 16 16" className="wfv-m-glyph">
                         <Glyph icon={n.icon} />
                     </svg>
@@ -201,7 +371,8 @@ function renderNode(n: MNode, editor: boolean, horizontal: boolean, onTip?: TipH
                             {l}
                         </text>
                     ))}
-                    <Badge x={x + TILE - 2} y={y + 2} state={n.state} />
+                    {!n.heat && !(n.cmp && isFlagged(n.cmp)) && <Badge x={x + TILE - 2} y={y + 2} state={n.state} />}
+                    {drill && <OpenMark x={x + TILE + 6} y={y + TILE + 6} />}
                 </g>
             );
         }
@@ -209,9 +380,9 @@ function renderNode(n: MNode, editor: boolean, horizontal: boolean, onTip?: TipH
         const y = cy - CARD_H / 2;
         const two = n.lines.length > 1;
         return (
-            <g key={n.id} className={cls} style={pos} {...hover}>
+            <g key={n.id} className={cls} style={pos} data-step={n.id} {...hover}>
                 {live && <rect x={x - 2} y={y - 2} width={CARD_W + 4} height={CARD_H + 4} rx={8} className="wfv-m-ring" />}
-                <rect x={x} y={y} width={CARD_W} height={CARD_H} rx={6} className="wfv-m-box" />
+                <rect x={x} y={y} width={CARD_W} height={CARD_H} rx={6} className={classNames("wfv-m-box", n.cmp && `wfv-m-cmp-${n.cmp.state}`)} style={n.heat ? { fill: heatFill(n.heat.t) } : undefined} />
                 <rect x={x + 8} y={y + 12} width={28} height={28} rx={5} className="wfv-m-tile" />
                 <svg x={x + 13} y={y + 17} width={18} height={18} viewBox="0 0 16 16" className="wfv-m-glyph">
                     <Glyph icon={n.icon} />
@@ -221,7 +392,18 @@ function renderNode(n: MNode, editor: boolean, horizontal: boolean, onTip?: TipH
                         {l}
                     </text>
                 ))}
-                <Badge x={x + CARD_W - 2} y={y + 2} state={n.state} />
+                {n.cmp && isFlagged(n.cmp) ? (
+                    <text x={x + CARD_W - 8} y={y + 14} textAnchor="end" className={classNames("wfv-m-cmp-figure", `wfv-m-cmp-t-${n.cmp.state}`)}>
+                        {shortVerdict(n.cmp)}
+                    </text>
+                ) : n.heat ? (
+                    <text x={x + CARD_W - 8} y={y + 14} textAnchor="end" className="wfv-m-heat-figure">
+                        {n.heat.label}
+                    </text>
+                ) : (
+                    <Badge x={x + CARD_W - 2} y={y + 2} state={n.state} />
+                )}
+                {drill && <OpenMark x={x + CARD_W - 4} y={y + CARD_H - 4} />}
             </g>
         );
     }
@@ -291,7 +473,11 @@ export function ModelerDiagram({
     horizontal,
     status,
     lanes,
-    onTip
+    onTip,
+    onOpen,
+    openable,
+    heat,
+    heatTitles
 }: {
     layout: ModelerLayout;
     editor: boolean;
@@ -299,6 +485,14 @@ export function ModelerDiagram({
     status: boolean;
     lanes: boolean;
     onTip?: TipHandler;
+    /** Click on a Call workflow step: open the called workflow. */
+    onOpen?: (n: MNode) => void;
+    /** Ids of the steps that can be opened. */
+    openable?: Set<string>;
+    /** Heatmap mode: share (0..1) of the analysed instances that used each edge, keyed by edge id. */
+    heat?: Record<string, number>;
+    /** Hover text per line in flow analysis. */
+    heatTitles?: Record<string, string>;
 }): ReactElement {
     const { width, height } = layout;
     // While the steps glide to a new direction / lane layout, the lines, labels and lanes (which cannot morph
@@ -332,16 +526,28 @@ export function ModelerDiagram({
                     ))}
                 </g>
                 <g className="wfv-m-fade">
-                    {layout.edges.map(e => (
-                        <path
-                            key={e.id}
-                            d={e.d}
-                            className={`wfv-m-edge wfv-m-edge-${e.state}`}
-                            markerEnd={e.arrow ? `url(#${uid}-${status && e.state === "taken" ? "arrow-taken" : "arrow"})` : undefined}
-                        />
-                    ))}
+                    {layout.edges.map(e =>
+                        heat ? (
+                            <path
+                                key={e.id}
+                                d={e.d}
+                                className={classNames("wfv-m-edge", (heat[e.id] ?? 0) > 0 ? "wfv-m-edge-heat" : "wfv-m-edge-nt", { "wfv-m-edge-boundary": e.boundary })}
+                                style={(heat[e.id] ?? 0) > 0 ? { strokeWidth: 1.5 + 12 * (heat[e.id] ?? 0) } : undefined}
+                            >
+                                <title>{heatTitles?.[e.id] ?? `${Math.round((heat[e.id] ?? 0) * 1000) / 10}%`}</title>
+                            </path>
+                        ) : (
+                            <path
+                                key={e.id}
+                                d={e.d}
+                                className={classNames("wfv-m-edge", `wfv-m-edge-${e.state}`, { "wfv-m-edge-boundary": e.boundary })}
+                                markerEnd={e.arrow ? `url(#${uid}-${status && e.state === "taken" ? "arrow-taken" : "arrow"})` : undefined}
+                            />
+                        )
+                    )}
                     {layout.pills.map(p => (
                         <g key={p.id} className={classNames("wfv-m-pill", p.state && `wfv-m-pill-${p.state}`)}>
+                            {p.title && <title>{p.title}</title>}
                             <rect x={p.x - p.w / 2} y={p.y - 10} width={p.w} height={20} rx={10} />
                             <text x={p.x} y={p.y + 4} textAnchor="middle">
                                 {p.label}
@@ -349,10 +555,10 @@ export function ModelerDiagram({
                         </g>
                     ))}
                 </g>
-                <g>{layout.nodes.map(n => renderNode(n, editor, horizontal, onTip))}</g>
+                <g>{layout.nodes.map(n => renderNode(n, editor, horizontal, onTip, onOpen && openable && openable.has(n.id) ? onOpen : undefined))}</g>
             </g>
         ),
-        [layout, editor, horizontal, status, width, height, onTip, uid]
+        [layout, editor, horizontal, status, width, height, onTip, uid, heat, heatTitles]
     );
     return (
         <svg

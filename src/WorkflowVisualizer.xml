@@ -9,13 +9,29 @@
     <properties>
         <propertyGroup caption="Data">
             <propertyGroup caption="Workflow">
-                <property key="context" type="datasource" isList="false" required="true">
+                <property key="context" type="datasource" isList="false" required="false">
                     <caption>Workflow context object</caption>
                     <description>The workflow's context object. Normally the enclosing data view's object (choose the data view as the source); a page parameter, an association from it, or a microflow/nanoflow also work. The widget finds the object's workflow instance and definition by itself.</description>
                 </property>
                 <property key="workflowName" type="string" required="false">
                     <caption>Workflow name</caption>
                     <description>Optional qualified name, e.g. MyModule.WF_Approval. Needed only when the context entity is used by more than one workflow, or to show the diagram before the workflow has started.</description>
+                </property>
+            </propertyGroup>
+            <propertyGroup caption="Flow analysis">
+                <property key="cases" type="datasource" isList="true" required="false">
+                    <caption>Cases for flow analysis</caption>
+                    <description>Optional list of workflow context objects, e.g. all requests completed this month. Line width shows the share of these cases that took each path; human steps are coloured by time in step. Up to 2,000 objects; only objects the user can read count.</description>
+                </property>
+                <property key="mode" type="enumeration" defaultValue="auto">
+                    <caption>Mode</caption>
+                    <description>Auto: flow analysis when Cases is set, else the single case. Compare: the case (Workflow context) against the cases in Cases, step by step. With both set, end users switch in the toolbar.</description>
+                    <enumerationValues>
+                        <enumerationValue key="auto">Auto</enumerationValue>
+                        <enumerationValue key="single">Single case</enumerationValue>
+                        <enumerationValue key="flow">Flow analysis</enumerationValue>
+                        <enumerationValue key="compare">Compare case to set</enumerationValue>
+                    </enumerationValues>
                 </property>
             </propertyGroup>
         </propertyGroup>
@@ -37,11 +53,19 @@
                         <enumerationValue key="horizontal">Horizontal</enumerationValue>
                     </enumerationValues>
                 </property>
+                <property key="branchLabels" type="enumeration" defaultValue="caption">
+                    <caption>Branch labels</caption>
+                    <description>Enumeration decisions: label each branch with the enumeration value's caption (what end users see in the app), or with its key, as the Studio Pro workflow editor does.</description>
+                    <enumerationValues>
+                        <enumerationValue key="caption">Caption</enumerationValue>
+                        <enumerationValue key="key">Key (as in Studio Pro)</enumerationValue>
+                    </enumerationValues>
+                </property>
                 <property key="modelerStatus" type="boolean" defaultValue="true">
                     <caption>Show run status</caption>
                     <description>Completed badges, the taken path and branches not taken. Off shows the plain model.</description>
                 </property>
-                <property key="showViewToggle" type="boolean" defaultValue="false">
+                <property key="showViewToggle" type="boolean" defaultValue="true">
                     <caption>Show view switches</caption>
                     <description>Lets end users change the style, direction and run status from the toolbar.</description>
                 </property>
@@ -82,9 +106,66 @@
                         <enumerationValue key="siemens">Siemens</enumerationValue>
                     </enumerationValues>
                 </property>
-                <property key="accentColor" type="string" required="false">
+                <property key="accentColor" type="expression" required="false">
                     <caption>Accent colour</caption>
-                    <description>Optional CSS colour for the current step, e.g. #00cccc. Empty uses the scheme's accent. For full control, set --wfv-* variables on .wfv in the app's theme.</description>
+                    <description>Optional CSS colour for the current step, e.g. '#00cccc', or an attribute/constant holding one (an admin settings object, edited with a colour picker). Empty uses the scheme's accent.</description>
+                    <returnType type="String" />
+                </property>
+                <property key="pathColor" type="expression" required="false">
+                    <caption>Path colour</caption>
+                    <description>Optional CSS colour for taken paths and flow analysis lines, e.g. '#2f6fe0', or an attribute/constant holding one. Empty follows the accent.</description>
+                    <returnType type="String" />
+                </property>
+                <property key="heatLowColor" type="expression" required="false">
+                    <caption>Heat colour, fast steps</caption>
+                    <description>Optional CSS colour for fast steps in flow analysis, e.g. '#fff6d6', or an attribute/constant holding one.</description>
+                    <returnType type="String" />
+                </property>
+                <property key="heatHighColor" type="expression" required="false">
+                    <caption>Heat colour, slow steps</caption>
+                    <description>Optional CSS colour for slow steps in flow analysis, e.g. '#f08c3c', or an attribute/constant holding one.</description>
+                    <returnType type="String" />
+                </property>
+                <property key="flowCount" type="enumeration" defaultValue="passes">
+                    <caption>Count paths by</caption>
+                    <description>Flow analysis: Passes counts every time a path is followed (a case sent back twice counts twice), so a decision's branches add up to 100%. Cases counts each case once per path it ever took. End users can switch it in the toolbar when Show view switches is on.</description>
+                    <enumerationValues>
+                        <enumerationValue key="passes">Passes</enumerationValue>
+                        <enumerationValue key="cases">Cases</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="userColours" type="boolean" defaultValue="true">
+                    <caption>Users can change colours</caption>
+                    <description>Shows Colours in the Options panel (Display section). Each user can pick their own colours with the browser's colour picker; the choice is saved in their browser and overrides the colours above.</description>
+                </property>
+                <property key="compareBand" type="enumeration" defaultValue="mid">
+                    <caption>Compare: normal range</caption>
+                    <description>Compare mode: a step is flagged slower or faster when this case's time is outside this part of the set. End users can switch it in the toolbar when Show view switches is on.</description>
+                    <enumerationValues>
+                        <enumerationValue key="mid">Middle 50% of cases</enumerationValue>
+                        <enumerationValue key="wide">Middle 80% of cases</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="heatStat" type="enumeration" defaultValue="median">
+                    <caption>Time in step shown as</caption>
+                    <description>Flow analysis: the figure on each step and its colour use the median (typical case; one stuck task barely moves it) or the mean (average) of the time in step. End users can switch it in the toolbar when Show view switches is on.</description>
+                    <enumerationValues>
+                        <enumerationValue key="median">Median</enumerationValue>
+                        <enumerationValue key="mean">Mean</enumerationValue>
+                    </enumerationValues>
+                </property>
+                <property key="heatThresholdValue" type="integer" defaultValue="0">
+                    <caption>Slow step above</caption>
+                    <description>Flow analysis: steps whose time in step is at or below this get the fast colour, above it the slow colour. 0 = no threshold: steps blend from the quickest to the slowest step in the analysed cases.</description>
+                </property>
+                <property key="heatThresholdUnit" type="enumeration" defaultValue="hours">
+                    <caption>Slow step unit</caption>
+                    <description>Unit of Slow step above.</description>
+                    <enumerationValues>
+                        <enumerationValue key="minutes">Minutes</enumerationValue>
+                        <enumerationValue key="hours">Hours</enumerationValue>
+                        <enumerationValue key="days">Days</enumerationValue>
+                    </enumerationValues>
                 </property>
             </propertyGroup>
             <propertyGroup caption="Actions">

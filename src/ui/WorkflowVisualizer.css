@@ -68,6 +68,10 @@
     color: var(--wfv-muted);
     font-size: 14px;
 }
+.wfv-empty-why {
+    margin-top: 4px;
+    font-size: 12px;
+}
 .wfv-sr-only {
     position: absolute;
     width: 1px;
@@ -110,7 +114,7 @@
 .wfv-swatch-done::before { background: var(--wfv-done-fill); border: 1px solid var(--wfv-done); }
 .wfv-swatch-current::before { background: var(--wfv-current-fill); border: 2px solid var(--wfv-accent); }
 
-.wfv-actions { display: flex; gap: 8px; margin-left: auto; } /* stays right when the legend is hidden */
+.wfv-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; min-width: 0; } /* stays right when the legend is hidden; wraps on a narrow widget */
 /* instance selector: only rendered when the context object has more than one workflow instance */
 .wfv-instance { display: flex; min-width: 0; max-width: 100%; margin: 0; }
 .wfv-instance-select {
@@ -163,6 +167,8 @@
 }
 /* Never let a wide process stretch the host page: the diagram scrolls inside its own viewport. */
 .wfv { display: block; width: 100%; max-width: 100%; min-width: 0; contain: inline-size; }
+/* no outer spacing of its own: the page decides (e.g. Class spacing-inner-large); border-box keeps a page's padding inside 100% width */
+.wfv { box-sizing: border-box; }
 
 /* ---- zoom controls ---- */
 .wfv-zoom { display: inline-flex; align-items: center; gap: 4px; padding-left: 8px; margin-left: 4px; border-left: 1px solid var(--wfv-line); }
@@ -211,7 +217,10 @@
     --wfv-m-end: #d6404e;
     --wfv-m-ed-line: #c4c5cc;
     --wfv-m-ed-ink: #5c6070;
-    --wfv-m-path: var(--wfv-flow);
+    --wfv-m-path: var(--wfv-path, var(--wfv-flow));
+    /* flow analysis: step fill blends between these by average time in step */
+    --wfv-m-heat-low: var(--wfv-heat-low, #fff6d6);
+    --wfv-m-heat-high: var(--wfv-heat-high, #f08c3c);
 }
 .wfv-seg { display: inline-flex; }
 .wfv-seg .wfv-btn { border-radius: 0; }
@@ -238,6 +247,40 @@
 .wfv-m-edge-future { stroke: var(--wfv-future); }
 .wfv-m-edge-taken { stroke: var(--wfv-m-path); stroke-width: 2.25; }
 .wfv-m-edge-nt { stroke: var(--wfv-future); stroke-dasharray: 5 4; opacity: 0.6; }
+.wfv-m-edge-heat { stroke: var(--wfv-m-path); stroke-linecap: round; opacity: 0.85; }
+/* a task's timer (boundary event): dotted, as in Studio Pro */
+.wfv-m-edge.wfv-m-edge-boundary { stroke-dasharray: 2 5; stroke-linecap: round; }
+.wfv-m-edge-heat.wfv-m-edge-boundary { stroke-dasharray: 10 10; }
+.wfv-modeler .wfv-m-heat-figure { font-size: 11px; font-weight: 700; fill: var(--wfv-ink); }
+/* Flow analysis hover breakdown */
+.wfv-tip-heat { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--wfv-line); font-size: 12px; }
+.wfv-tip-bd-sum { color: var(--wfv-muted); margin-bottom: 4px; }
+.wfv-tip-bd { margin-top: 6px; }
+.wfv-tip-bd-title { font-weight: 600; margin-bottom: 2px; }
+.wfv-tip-bd-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 34px 28px; align-items: center; gap: 6px; line-height: 20px; }
+.wfv-tip-bd-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* who voted what on a multi-user task */
+.wfv-tip-vote { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; line-height: 20px; }
+.wfv-tip-vote-split { text-align: right; white-space: nowrap; }
+.wfv-tip-vote-time { margin-left: 6px; color: var(--wfv-muted); font-size: 11px; }
+.wfv-tip-run { margin-top: 6px; }
+.wfv-tip-run + .wfv-tip-run { padding-top: 6px; border-top: 1px solid var(--wfv-line); }
+.wfv-tip-run-head { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; }
+.wfv-tip-run-no { color: var(--wfv-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.wfv-tip-run-result { font-weight: 600; }
+.wfv-tip-run-time { grid-column: 1 / -1; color: var(--wfv-muted); font-size: 11px; }
+.wfv-tip-run .wfv-tip-vote { padding-left: 10px; }
+.wfv-tip-vote-odd { color: var(--wfv-late); font-weight: 600; }
+.wfv-tip-vote-none { color: var(--wfv-muted); font-style: italic; }
+.wfv-tip-run-more { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--wfv-line); color: var(--wfv-muted); font-size: 12px; }
+.wfv-tip-vote-run { margin-top: 4px; color: var(--wfv-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.wfv-tip-bd-bar { height: 6px; border-radius: 3px; background: var(--wfv-line); overflow: hidden; }
+.wfv-tip-bd-bar > span { display: block; height: 100%; background: var(--wfv-m-path, var(--wfv-flow)); }
+.wfv-tip-bd-pct { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wfv-tip-bd-n { text-align: right; color: var(--wfv-muted); font-variant-numeric: tabular-nums; }
+.wfv-legend-width::before { border-top-width: 5px; border-radius: 3px; }
+.wfv-legend-heat { display: inline-flex; align-items: center; gap: 4px; }
+.wfv-legend-heat i { display: inline-block; width: 16px; height: 12px; border: 1px solid var(--wfv-line); }
 .wfv-m-arrowhead { fill: var(--wfv-future); }
 .wfv-m-arrowhead-taken { fill: var(--wfv-m-path); }
 .wfv-m-pill rect { fill: var(--wfv-surface); stroke: var(--wfv-line); }
@@ -376,3 +419,167 @@
     font: 600 11px / 1.45 var(--wfv-font);
     white-space: nowrap;
 }
+
+/* user colour panel (toolbar palette button) */
+.wfv { position: relative; }
+.wfv-colour-panel { position: absolute; top: 52px; right: 8px; z-index: 1000; width: 260px; box-sizing: border-box; padding: 12px; border: 1px solid var(--wfv-line); border-radius: 6px; background: var(--wfv-surface); color: var(--wfv-ink); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); font: 13px/1.45 var(--wfv-font); }
+.wfv-colour-title { font-weight: 600; margin-bottom: 8px; }
+.wfv-colour-row { display: grid; grid-template-columns: 1fr 44px auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+.wfv-colour-row input[type="color"] { width: 44px; height: 30px; padding: 2px; border: 1px solid var(--wfv-line); border-radius: var(--wfv-radius); background: var(--wfv-surface); cursor: pointer; }
+.wfv-colour-panel .wfv-btn { height: 30px; font-size: 12px; padding: 0 10px; }
+.wfv-colour-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--wfv-line); color: var(--wfv-muted); font-size: 12px; }
+/* drill-down: where you are (workflow > event sub-process / called workflow) and the way back */
+.wfv-crumbs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; padding: 6px 10px 6px 6px; border: 1px solid var(--wfv-line); border-radius: var(--wfv-radius); background: var(--wfv-surface); font: 13px var(--wfv-font); color: var(--wfv-ink); }
+.wfv-crumb-back { min-height: 30px; width: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.wfv-crumb-back svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wfv-crumb-trail { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.wfv-crumb-step { display: inline-flex; align-items: center; gap: 6px; }
+.wfv-crumb { border: 0; background: none; padding: 2px 4px; border-radius: 4px; font: inherit; color: var(--wfv-accent); cursor: pointer; }
+.wfv-crumb:hover { text-decoration: underline; }
+.wfv-crumb-here { color: var(--wfv-ink); font-weight: 600; cursor: default; }
+.wfv-crumb-here:hover { text-decoration: none; }
+.wfv-crumb-kind { margin-left: 8px; padding: 1px 7px; border-radius: 10px; background: var(--wfv-page); color: var(--wfv-muted); font-size: 11px; font-weight: 400; }
+.wfv-crumb-sep { color: var(--wfv-muted); }
+.wfv-crumb-note { margin-left: auto; color: var(--wfv-muted); font-size: 12px; }
+/* event sub-processes of the level on screen: collapsed cards, click to open */
+.wfv-subs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; font: 12px var(--wfv-font); }
+.wfv-subs-label { color: var(--wfv-muted); margin-right: 4px; }
+.wfv-sub-card { display: inline-flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px dashed var(--wfv-muted); border-radius: var(--wfv-radius); background: var(--wfv-surface); color: var(--wfv-ink); font: inherit; text-align: left; cursor: pointer; }
+.wfv-sub-card:hover { border-style: solid; border-color: var(--wfv-accent); }
+.wfv-sub-card:focus-visible { outline: 2px solid var(--wfv-focus); outline-offset: 2px; }
+.wfv-sub-icon, .wfv-sub-open { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.wfv-sub-ran .wfv-sub-icon { color: var(--wfv-done); }
+.wfv-sub-idle { opacity: 0.7; }
+.wfv-sub-idle .wfv-sub-icon { color: var(--wfv-muted); }
+.wfv-sub-text { display: flex; flex-direction: column; line-height: 1.3; }
+.wfv-sub-title { font-weight: 600; font-size: 13px; }
+.wfv-sub-meta { color: var(--wfv-muted); font-size: 11.5px; }
+.wfv-sub-open { color: var(--wfv-muted); }
+.wfv-sub-card:hover .wfv-sub-open { color: var(--wfv-accent); }
+/* a Call workflow step that opens its workflow */
+.wfv-m-drill { cursor: pointer; }
+.wfv-m-open rect { fill: var(--wfv-surface); stroke: var(--wfv-line); }
+.wfv-m-open path { fill: none; stroke: var(--wfv-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.wfv-m-drill:hover .wfv-m-box { stroke: var(--wfv-accent); }
+.wfv-m-drill:hover .wfv-m-open rect { stroke: var(--wfv-accent); }
+
+/* compare mode: this case against the set */
+.wfv { --wfv-cmp-slow: #b34d00; --wfv-cmp-slow-fill: #fdebdc; --wfv-cmp-fast: #00796b; --wfv-cmp-fast-fill: #dcf2ee; --wfv-cmp-loop: #7a3db8; --wfv-cmp-loop-fill: #f3ecfb; }
+.wfv-m-box.wfv-m-cmp-slow, .wfv-m-box.wfv-m-cmp-spike { stroke: var(--wfv-cmp-slow); fill: var(--wfv-cmp-slow-fill); stroke-width: 2; }
+.wfv-m-box.wfv-m-cmp-fast { stroke: var(--wfv-cmp-fast); fill: var(--wfv-cmp-fast-fill); stroke-width: 2; }
+.wfv-m-box.wfv-m-cmp-loop { stroke: var(--wfv-cmp-loop); fill: var(--wfv-cmp-loop-fill); stroke-width: 2; }
+.wfv-m-box.wfv-m-cmp-skip { stroke-dasharray: 5 4; stroke-width: 1.5; }
+.wfv-m-cmp-figure { font-size: 11px; font-weight: 700; }
+.wfv-m-cmp-t-slow, .wfv-m-cmp-t-spike { fill: var(--wfv-cmp-slow); }
+.wfv-m-cmp-t-fast { fill: var(--wfv-cmp-fast); }
+.wfv-m-cmp-t-loop { fill: var(--wfv-cmp-loop); }
+.wfv-m-cmp-t-skip { fill: var(--wfv-muted); }
+.wfv-cmp-pill { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 9px; font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; background: color-mix(in srgb, var(--wfv-muted) 14%, var(--wfv-surface)); color: var(--wfv-muted); }
+.wfv-cmp-pill.wfv-cmp-slow, .wfv-cmp-pill.wfv-cmp-spike { background: var(--wfv-cmp-slow-fill); color: var(--wfv-cmp-slow); }
+.wfv-cmp-pill.wfv-cmp-fast { background: var(--wfv-cmp-fast-fill); color: var(--wfv-cmp-fast); }
+.wfv-cmp-pill.wfv-cmp-loop { background: var(--wfv-cmp-loop-fill); color: var(--wfv-cmp-loop); }
+.wfv-cmp-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.wfv-cmp-card { background: var(--wfv-surface); border: 1px solid var(--wfv-line); border-radius: var(--wfv-radius); padding: 10px 12px; min-width: 0; }
+.wfv-cmp-k { color: var(--wfv-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.wfv-cmp-v { font-size: 24px; font-weight: 700; line-height: 1.2; }
+.wfv-cmp-s { color: var(--wfv-muted); font-size: 12px; }
+.wfv-cmp-s .wfv-cmp-pill { margin-left: 0; margin-top: 4px; display: table; }
+.wfv-cmp-note { padding: 8px 12px; margin-bottom: 8px; border: 1px dashed var(--wfv-line); color: var(--wfv-muted); font-size: 13px; }
+.wfv-cmp-list { background: var(--wfv-surface); border: 1px solid var(--wfv-line); border-radius: var(--wfv-radius); padding: 8px 12px; overflow-x: auto; }
+.wfv-cmp-list table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.wfv-cmp-list th { text-align: left; color: var(--wfv-muted); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--wfv-line); white-space: nowrap; }
+.wfv-cmp-list td { padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--wfv-line) 50%, var(--wfv-surface)); vertical-align: middle; }
+.wfv-cmp-list .wfv-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wfv-cmp-list .wfv-cmp-pill { margin-left: 0; }
+.wfv-cmp-step { font-weight: 600; }
+.wfv-cmp-foot { margin: 8px 0 0; color: var(--wfv-muted); font-size: 12px; }
+.wfv-cmp-extra { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wfv-cmp-extra-bar { width: 90px; height: 8px; background: color-mix(in srgb, var(--wfv-line) 50%, var(--wfv-surface)); display: inline-block; }
+.wfv-cmp-extra-bar > span { display: block; height: 100%; }
+.wfv-cmp-extra-bar > .wfv-cmp-slow { background: var(--wfv-cmp-slow); }
+.wfv-cmp-extra-bar > .wfv-cmp-fast { background: var(--wfv-cmp-fast); }
+.wfv-cmp-strip { display: block; }
+.wfv-cmp-strip-band { fill: color-mix(in srgb, var(--wfv-line) 60%, var(--wfv-surface)); }
+.wfv-cmp-strip-dot { fill: var(--wfv-future); opacity: 0.75; }
+.wfv-cmp-strip-med { stroke: var(--wfv-muted); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.wfv-cmp-strip-case { fill: var(--wfv-ink); }
+.wfv-cmp-strip-case.wfv-cmp-slow { fill: var(--wfv-cmp-slow); }
+.wfv-cmp-strip-case.wfv-cmp-fast { fill: var(--wfv-cmp-fast); }
+.wfv-tip-cmp .wfv-tip-bd-title { display: flex; align-items: center; flex-wrap: wrap; }
+.wfv-viewport.wfv-hidden { display: none; }
+.wfv-cmp-key::before { content: ""; display: inline-block; width: 16px; height: 12px; margin-right: 6px; vertical-align: -2px; border: 1.5px solid var(--wfv-line); border-radius: 3px; background: var(--wfv-surface); box-sizing: border-box; }
+.wfv-cmp-key-slow::before { border: 2px solid var(--wfv-cmp-slow); background: var(--wfv-cmp-slow-fill); }
+.wfv-cmp-key-fast::before { border: 2px solid var(--wfv-cmp-fast); background: var(--wfv-cmp-fast-fill); }
+.wfv-cmp-key-loop::before { border: 2px solid var(--wfv-cmp-loop); background: var(--wfv-cmp-loop-fill); }
+.wfv-cmp-key-skip::before { border: 1.5px dashed var(--wfv-muted); }
+
+/* loading: a small flow whose steps light up in turn while the diagram is built */
+.wfv-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 240px; padding: 24px; color: var(--wfv-muted); font-size: 14px; }
+.wfv-loading-line { fill: none; stroke: var(--wfv-line); stroke-width: 2; stroke-dasharray: 6 6; animation: wfv-ld-dash 1.2s linear infinite; }
+.wfv-loading-node { fill: var(--wfv-surface); stroke: var(--wfv-line); stroke-width: 2; animation: wfv-ld-pulse 1.6s ease-in-out infinite; }
+.wfv-ld-2 { animation-delay: 0.3s; }
+.wfv-ld-3 { animation-delay: 0.6s; }
+.wfv-ld-4 { animation-delay: 0.9s; }
+@keyframes wfv-ld-dash { to { stroke-dashoffset: -12; } }
+@keyframes wfv-ld-pulse { 0%, 100% { fill: var(--wfv-surface); stroke: var(--wfv-line); } 40% { fill: var(--wfv-done-fill); stroke: var(--wfv-path, var(--wfv-flow)); } }
+@media (prefers-reduced-motion: reduce) { .wfv-loading-line, .wfv-loading-node { animation: none; } }
+/* ---- Options panel: the view's choices and the display settings, out of the toolbar ---- */
+.wfv-opt-btn { display: inline-flex; align-items: center; gap: 6px; }
+.wfv-opt-summary { border: 0; background: none; padding: 0 4px; font: 12px var(--wfv-font); color: var(--wfv-muted); cursor: pointer; white-space: nowrap; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; align-self: center; }
+.wfv-opt-summary:hover { color: var(--wfv-ink); text-decoration: underline; }
+/* inside the sticky toolbar, so the panel stays under it while the page scrolls */
+.wfv-panel-anchor { position: absolute; top: 100%; right: 0; left: 0; height: 0; z-index: 30; }
+.wfv-panel { position: absolute; top: 0; right: 0; width: 340px; max-width: calc(100% - 16px); box-sizing: border-box; overflow: auto; padding: 4px 16px 14px; background: var(--wfv-surface); color: var(--wfv-ink); border: 1px solid var(--wfv-line); border-radius: 8px; box-shadow: -6px 6px 20px rgba(0, 0, 40, 0.12); font: 13px/1.45 var(--wfv-font); }
+.wfv-panel-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 14px; padding: 6px 0 2px; }
+.wfv-panel-head .wfv-btn { line-height: 1; }
+.wfv-panel section + section { border-top: 1px solid var(--wfv-line); margin-top: 8px; }
+.wfv-panel h4 { margin: 12px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--wfv-muted); }
+.wfv-panel-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+.wfv-panel-row > span { min-width: 0; }
+.wfv-panel .wfv-btn { min-height: 0; height: 26px; padding: 0 9px; font-size: 12px; line-height: 24px; }
+.wfv-panel .wfv-panel-row + .wfv-panel-row { margin-top: 6px; }
+.wfv-panel .wfv-panel-head .wfv-btn { height: 28px; width: 28px; min-width: 28px; font-size: 18px; }
+.wfv-switch { flex: none; position: relative; width: 36px; height: 20px; padding: 0; border: 0; border-radius: 10px; background: var(--wfv-line); cursor: pointer; }
+.wfv-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.wfv-switch-on { background: var(--wfv-ink); }
+.wfv-switch-on::after { left: 19px; }
+.wfv-switch:focus-visible { outline: 2px solid var(--wfv-accent); outline-offset: 2px; }
+/* the legend sits under the diagram */
+.wfv-viewport + .wfv-legend, .wfv-legend { margin-top: 8px; color: var(--wfv-muted); font-size: 12px; }
+/* the colour pickers shown in place inside the Options panel */
+.wfv-colour-inline { padding-top: 2px; }
+.wfv-colour-inline .wfv-colour-title { font-weight: 600; margin: 6px 0 8px; }
+.wfv-back-link { border: 0; background: none; padding: 4px 0; font: 600 14px var(--wfv-font); color: var(--wfv-ink); cursor: pointer; }
+.wfv-back-link:hover { text-decoration: underline; }
+/* the step list: "Where it sits" takes the spare width of the table */
+.wfv-cmp-list th.wfv-cmp-where, .wfv-cmp-list td.wfv-cmp-where { width: 40%; min-width: 180px; }
+.wfv-cmp-strip-cell { width: 100%; min-width: 160px; }
+.wfv-cmp-key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 4px 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--wfv-line); font-size: 12px; color: var(--wfv-muted); }
+.wfv-cmp-key-row > span { display: inline-flex; align-items: center; gap: 6px; }
+.wfv-cmp-key-row svg { flex: none; }
+.wfv-cmp-key-title { font-weight: 600; color: var(--wfv-ink); }
+.wfv-cmp-key-note { flex-basis: 100%; }
+
+.wfv-cmp-group td { padding: 10px 8px 6px; border-bottom: 1px solid var(--wfv-border, #e5e7eb); }
+.wfv-cmp-group-btn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--wfv-muted, #6b7280); }
+.wfv-cmp-group-btn:hover { color: inherit; }
+.wfv-cmp-caret { display: inline-block; width: 12px; }
+.wfv-cmp-group-n { font-weight: 400; }
+.wfv-panel .wfv-seg { flex-shrink: 0; flex-wrap: nowrap; }
+.wfv-panel .wfv-seg .wfv-btn, .wfv-panel .wfv-panel-row .wfv-btn { white-space: nowrap; }
+.wfv-panel-row > span { flex: 1 1 auto; }
+.wfv-cmp-strip-run { fill: var(--wfv-surface); stroke: var(--wfv-ink); stroke-width: 1.3; }
+.wfv-cmp-strip-run.wfv-cmp-slow { stroke: var(--wfv-cmp-slow); }
+.wfv-cmp-strip-run.wfv-cmp-fast { stroke: var(--wfv-cmp-fast); }
+.wfv-cmp-strip-axis { font-size: 10px; fill: var(--wfv-muted); }
+.wfv-cmp-key-slow { color: var(--wfv-cmp-slow); }
+.wfv-cmp-key-fast { color: var(--wfv-cmp-fast); }
+.wfv-cmp-strip-bar { fill: var(--wfv-future); opacity: 0.8; }
+.wfv-cmp-strip-num { font-size: 8.5px; font-weight: 700; fill: #fff !important; }
+.wfv-cmp-pill-2 { margin-left: 4px; }
+.wfv-cmp-strip-axis line { stroke: var(--wfv-muted); }
+.wfv-cmp-strip-axis text { text-anchor: middle; }
+.wfv-cmp-extra-why { display: block; font-size: 11px; color: var(--wfv-muted); margin-top: 2px; }
+.wfv-panel-hint { margin: 2px 0 0; font-size: 11.5px; line-height: 1.4; color: var(--wfv-muted); }
+.wfv-cmp-extra { flex-wrap: wrap; row-gap: 0; }
+.wfv-cmp-extra-why { flex-basis: 100%; white-space: normal; }

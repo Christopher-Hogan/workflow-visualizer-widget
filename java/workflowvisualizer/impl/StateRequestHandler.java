@@ -27,6 +27,7 @@ import com.mendix.systemwideinterfaces.core.ISession;
 import com.mendix.systemwideinterfaces.core.IUser;
 import com.mendix.workflows.Workflow;
 import com.mendix.workflows.WorkflowActivityRecord;
+import com.mendix.workflows.WorkflowRecord;
 
 /**
  * GET {app}/workflowvisualizer/state?context={object guid}[&workflow={Module.WorkflowName}][&instance={workflow id}]
@@ -64,7 +65,7 @@ public class StateRequestHandler extends RequestHandler {
 	@Override
 	protected void processRequest(IMxRuntimeRequest request, IMxRuntimeResponse response, String path) throws Exception {
 		response.addHeader("Cache-Control", "no-store");
-		if (!"state".equals(path)) {
+		if (!"state".equals(path) && !"flow".equals(path)) {
 			send(response, 404, "{\"error\":\"not found\"}");
 			return;
 		}
@@ -73,6 +74,18 @@ public class StateRequestHandler extends RequestHandler {
 			send(response, 401, "{\"error\":\"not signed in\"}");
 			return;
 		}
+		try {
+			if ("flow".equals(path)) {
+				FlowAnalysis.handle(request, response, session);
+				return;
+			}
+			handleState(request, response, session);
+		} finally {
+			Scope.end();
+		}
+	}
+
+	private void handleState(IMxRuntimeRequest request, IMxRuntimeResponse response, ISession session) throws Exception {
 		String guid = request.getParameter("context");
 		String workflowName = request.getParameter("workflow");
 		if (guid == null || !guid.matches("\\d{1,19}")) {
@@ -82,6 +95,7 @@ public class StateRequestHandler extends RequestHandler {
 
 		// 1. Authorise: the user must be able to read the context object.
 		IContext userCtx = session.createContext();
+		Scope.begin(userCtx);
 		IMendixObject contextObject;
 		try {
 			contextObject = Core.retrieveId(userCtx, Core.createMendixIdentifier(Long.parseLong(guid)));
@@ -147,14 +161,17 @@ public class StateRequestHandler extends RequestHandler {
 			sb.append(']');
 			sb.append(",\"records\":[");
 			if (picked != null) {
+				Map<String, List<Votes.Vote>> votes = Votes.byRun(Votes.ofWorkflow(sys, picked.wf.getMendixObject().getId()));
 				boolean first = true;
 				for (WorkflowActivityRecord r : picked.records()) {
 					if (!first) sb.append(',');
 					first = false;
-					appendRecord(sb, r);
+					appendRecord(sb, r, votes);
 				}
 			}
-			sb.append("]}");
+			sb.append(']');
+			appendSubWorkflows(sb, sys, definitionJson, picked == null ? null : picked.records(), 0);
+			sb.append('}');
 			send(response, 200, sb.toString());
 		} catch (Exception e) {
 			LOG.warn("Workflow state request failed for context " + guid + ": " + e.getMessage(), e);
@@ -163,7 +180,7 @@ public class StateRequestHandler extends RequestHandler {
 	}
 
 	/** One workflow instance of the context object, with what the instance selector shows. */
-	private static final class Instance {
+	static final class Instance {
 		Workflow wf;
 		String id;
 		String state;
@@ -190,7 +207,7 @@ public class StateRequestHandler extends RequestHandler {
 	 * The object's instances, running ones first, then newest first (also the default pick order). With
 	 * onlyInstance set, just that one.
 	 */
-	private static List<Instance> listInstances(IContext sys, IMendixObject contextObject, String workflowName, String onlyInstance) throws Exception {
+	static List<Instance> listInstances(IContext sys, IMendixObject contextObject, String workflowName, String onlyInstance) throws Exception {
 		Collection<? extends Workflow> all = Core.workflows().getWorkflows(sys, contextObject);
 		Map<IMendixIdentifier, String[]> definitions = new HashMap<>();
 		List<Instance> out = new ArrayList<>();
@@ -288,7 +305,7 @@ public class StateRequestHandler extends RequestHandler {
 	 * leads to the newest snapshot of the same workflow, i.e. the current name. Snapshots only change when the app
 	 * starts, so the answer is cached until definitionsChanged().
 	 */
-	private static String currentName(IContext sys, String workflowName) throws Exception {
+	static String currentName(IContext sys, String workflowName) throws Exception {
 		if (workflowName == null || workflowName.isEmpty()) return workflowName;
 		String cached = CURRENT_NAMES.get(workflowName);
 		if (cached != null) return cached;
@@ -311,7 +328,7 @@ public class StateRequestHandler extends RequestHandler {
 	 * The snapshot JSON to draw: the named one when given (and it belongs with this object's entity), else the
 	 * current snapshot of the only workflow whose context entity fits the object.
 	 */
-	private static String findDefinition(IContext sys, String qualifiedName, IMendixObject contextObject) throws Exception {
+	static String findDefinition(IContext sys, String qualifiedName, IMendixObject contextObject) throws Exception {
 		if (qualifiedName != null && !qualifiedName.isEmpty()) {
 			List<IMendixObject> byName = snapshotsNamed(sys, qualifiedName);
 			if (!byName.isEmpty()) {
@@ -375,9 +392,109 @@ public class StateRequestHandler extends RequestHandler {
 		return d instanceof Date ? ((Date) d).getTime() : 0L;
 	}
 
+	// ---- called workflows ----
+
+	/** Call workflow activities in a snapshot: {"id":"<PersistentId>","type":"CallWorkflow",...,"workflow":"<name>"}. */
+	private static final Pattern CALL_WORKFLOW = Pattern.compile("\\{\"id\":\"([0-9a-f-]{36})\",\"type\":\"CallWorkflow\"[^{}\\[\\]]*?\"workflow\":\"([^\"]+)\"");
+	/** Levels of called workflows below the shown one (also stops a workflow that calls itself). */
+	static final int MAX_SUB_DEPTH = 3;
+
+	/** [activity id, called workflow name] of every Call workflow activity in the snapshot. */
+	static List<String[]> callActivities(String definitionJson) {
+		List<String[]> out = new ArrayList<>();
+		if (definitionJson == null) return out;
+		Matcher m = CALL_WORKFLOW.matcher(definitionJson);
+		while (m.find()) out.add(new String[] { m.group(1), m.group(2) });
+		return out;
+	}
+
+	/** The snapshot JSON of a called workflow (by its current name), or null. */
+	static String definitionByName(IContext sys, String qualifiedName) throws Exception {
+		List<IMendixObject> byName = snapshotsNamed(sys, currentName(sys, qualifiedName));
+		return byName.isEmpty() ? null : json(sys, byName.get(0));
+	}
+
+	/** The sub-workflow run a Call workflow activity record started, or null (other activities, run gone). */
+	static WorkflowRecord subWorkflowOf(WorkflowActivityRecord r) {
+		try {
+			Optional<? extends WorkflowRecord> sub = r.getSubWorkflow();
+			return sub == null ? null : sub.orElse(null);
+		} catch (RuntimeException | LinkageError e) {
+			return null;
+		}
+	}
+
+	/** The records of a sub-workflow run; empty when the run is gone. */
+	static List<WorkflowActivityRecord> recordsOf(WorkflowRecord run) {
+		List<WorkflowActivityRecord> out = new ArrayList<>();
+		try {
+			Workflow live = run.getWorkflow();
+			if (live != null) for (WorkflowActivityRecord r : live.getWorkflowActivityRecords()) out.add(r);
+		} catch (RuntimeException e) {
+			LOG.debug("Could not read sub-workflow records: " + e.getMessage());
+		}
+		return out;
+	}
+
+	/** The latest sub-workflow run that the Call workflow activity with this id started, or null. */
+	static WorkflowRecord latestRun(List<WorkflowActivityRecord> records, String activityId) {
+		WorkflowRecord run = null;
+		long latest = Long.MIN_VALUE;
+		if (records == null) return null;
+		for (WorkflowActivityRecord r : records) {
+			if (r.getModelGUID() == null || !activityId.equals(r.getModelGUID().toString().toLowerCase())) continue;
+			long start = r.getStartTime() == null ? 0L : r.getStartTime().getTime();
+			if (start < latest) continue;
+			WorkflowRecord sub = subWorkflowOf(r);
+			if (sub != null) {
+				run = sub;
+				latest = start;
+			}
+		}
+		return run;
+	}
+
+	/**
+	 * ,"subWorkflows":{"<Call workflow activity id>":{definition, workflow, records, subWorkflows}} for the widget's
+	 * drill-down: the latest run the step started, or only the called workflow's definition when the step has not run.
+	 */
+	private static void appendSubWorkflows(StringBuilder sb, IContext sys, String definitionJson, List<WorkflowActivityRecord> records, int depth) throws Exception {
+		if (depth >= MAX_SUB_DEPTH) return;
+		boolean any = false;
+		for (String[] call : callActivities(definitionJson)) {
+			String childJson = definitionByName(sys, call[1]);
+			if (childJson == null) continue;
+			WorkflowRecord run = latestRun(records, call[0]);
+			// a called workflow's run is shown only when the user can read its own context object
+			if (run != null && !Scope.canRead(run.getWorkflow())) run = null;
+			sb.append(any ? "," : ",\"subWorkflows\":{");
+			any = true;
+			sb.append('"').append(call[0]).append("\":{\"definition\":").append(childJson).append(",\"workflow\":");
+			List<WorkflowActivityRecord> childRecords = run == null ? null : recordsOf(run);
+			Map<String, List<Votes.Vote>> childVotes = null;
+			if (run != null) {
+				Workflow live = run.getWorkflow();
+				if (live != null) childVotes = Votes.byRun(Votes.ofWorkflow(sys, live.getMendixObject().getId()));
+			}
+			if (run == null) sb.append("null");
+			else sb.append("{\"id\":\"").append(esc(run.getWorkflowKey())).append("\",\"state\":\"").append(esc(enumKey(run.getState()))).append("\"}");
+			sb.append(",\"records\":[");
+			if (childRecords != null) {
+				for (int i = 0; i < childRecords.size(); i++) {
+					if (i > 0) sb.append(',');
+					appendRecord(sb, childRecords.get(i), childVotes);
+				}
+			}
+			sb.append(']');
+			appendSubWorkflows(sb, sys, childJson, childRecords, depth + 1);
+			sb.append('}');
+		}
+		if (any) sb.append('}');
+	}
+
 	// ---- JSON output ----
 
-	private static void appendRecord(StringBuilder sb, WorkflowActivityRecord r) {
+	static void appendRecord(StringBuilder sb, WorkflowActivityRecord r, Map<String, List<Votes.Vote>> votes) {
 		sb.append('{');
 		sb.append("\"modelGuid\":\"").append(r.getModelGUID() == null ? "" : r.getModelGUID().toString().toLowerCase()).append('"');
 		sb.append(",\"state\":\"").append(esc(enumKey(r.getState()))).append('"');
@@ -387,7 +504,43 @@ public class StateRequestHandler extends RequestHandler {
 		r.getTaskDueDate().ifPresent(d -> sb.append(",\"due\":").append(d.getTime()));
 		Optional<? extends IUser> actor = r.getActor();
 		actor.ifPresent(u -> opt(sb, "actor", u.getName()));
+		// B1: the run chain (ActivityKey -> PreviousActivityKey), read by reflection so the module still runs on
+		// Mendix versions whose API does not have these methods
+		String key = keyOf(r, "getActivityKey");
+		opt(sb, "key", key);
+		opt(sb, "prev", keyOf(r, "getPreviousActivityKey"));
+		// each person's outcome on a user task (several on a multi-user task)
+		List<Votes.Vote> mine = null;
+		if (votes != null) {
+			mine = key == null ? null : votes.get(key);
+			if (mine == null && r.getModelGUID() != null && r.getStartTime() != null) {
+				mine = votes.get(r.getModelGUID().toString().toLowerCase() + "|" + r.getStartTime().getTime());
+			}
+		}
+		if (mine != null && !mine.isEmpty()) {
+			sb.append(",\"votes\":[");
+			for (int i = 0; i < mine.size(); i++) {
+				Votes.Vote v = mine.get(i);
+				if (i > 0) sb.append(',');
+				sb.append('{');
+				sb.append("\"user\":\"").append(esc(v.user)).append('"');
+				opt(sb, "outcome", v.outcome);
+				if (v.time > 0) sb.append(",\"time\":").append(v.time);
+				sb.append('}');
+			}
+			sb.append(']');
+		}
 		sb.append('}');
+	}
+
+	private static String keyOf(WorkflowActivityRecord r, String method) {
+		try {
+			Object v = WorkflowActivityRecord.class.getMethod(method).invoke(r); // the public interface, not the runtime class
+			if (v instanceof Optional) v = ((Optional<?>) v).orElse(null);
+			return v == null ? null : v.toString().toLowerCase();
+		} catch (ReflectiveOperationException | RuntimeException e) {
+			return null;
+		}
 	}
 
 	private static void opt(StringBuilder sb, String key, String value) {
@@ -396,7 +549,7 @@ public class StateRequestHandler extends RequestHandler {
 		}
 	}
 
-	private static void send(IMxRuntimeResponse response, int status, String body) throws Exception {
+	static void send(IMxRuntimeResponse response, int status, String body) throws Exception {
 		response.setStatus(status);
 		response.setContentType("application/json; charset=utf-8");
 		Writer w = response.getWriter();
@@ -405,7 +558,7 @@ public class StateRequestHandler extends RequestHandler {
 	}
 
 	/** IN_PROGRESS -> InProgress, so states match the System enumeration keys (System.WorkflowActivityRecord.State). */
-	private static String enumKey(Object state) {
+	static String enumKey(Object state) {
 		String raw = String.valueOf(state);
 		if (raw.indexOf('_') < 0 && !raw.equals(raw.toUpperCase())) return raw;
 		StringBuilder sb = new StringBuilder(raw.length());

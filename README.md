@@ -11,11 +11,27 @@ definition and the live state of an instance. It is the client half of the Workf
   (generated proxies left out).
   - `actions/JA_ReadWorkflowDefinitions.java`: Java action, called after startup, that reads the workflow
     definitions from the deployed model and stores them as `WorkflowDefinitionSnapshot` objects.
-  - `impl/StateRequestHandler.java`: request handler at `/workflowvisualizer/state` that returns a definition plus
-    the activity records of the instance the widget is showing.
+  - `impl/StateRequestHandler.java`: request handler at `/workflowvisualizer/state` (GET) that returns a definition
+    plus the activity records of the instance the widget is showing, and the workflows it called (drill-down).
+  - `impl/FlowAnalysis.java`: `/workflowvisualizer/flow` (POST, JSON body `{ids, workflow, compare?, instance?,
+    sameRoute?}`): paths and time in step over a list of cases (Flow analysis), or one case against that
+    list (Compare). At most 2,000 objects per request.
+  - `impl/Records.java`: a case's activity records, read through the workflow Java API.
+  - `impl/Votes.java`: each person's outcome on a user task (`System.WorkflowActivityUserTaskOutcome`).
+  - `impl/Scope.java`: per-request user context, for access checks on called workflows.
   - `impl/Json.java`: small JSON helper.
 
   The app is the source of truth for these files; copy them here when they change.
+
+## Access and personal data
+
+Both handlers follow the app's entity access for the current session (including anonymous users, if the app allows
+them). They answer only for objects that session can read: each id is retrieved with the user's own context, ids it
+cannot read are counted as `noAccess` and left out, and a called workflow is shown only when the user can read its
+own context object. Workflow records are then read in a system context.
+
+The answers include who completed each step and how each person voted on multi-user tasks, to any user who can
+read the case. Limit who can open the pages and read the cases if names should stay private.
 
 ## Build
 
@@ -27,9 +43,27 @@ npm run build      # dist/<version>/icxfactory.WorkflowVisualizer.mpk
 Copy the .mpk into the app's `widgets/` folder and run *App > Synchronize App Directory* in Studio Pro.
 The version comes from `package.json`.
 
+## Spacing
+
+The widget adds no padding of its own, so it fits inside cards, tabs and panes. To keep it off the page edges,
+give it room on the page, for example *Class* `spacing-inner-large` on the widget or a container around it (Atlas).
+
+## Upgrading from 1.0
+
+- *Accent colour* is now an expression (so it can come from a settings object). A colour set in 1.0 as `#00cccc`
+  must be entered as `'#00cccc'` (with quotes) after the upgrade.
+- *Workflow context* is now optional: a widget can take a case list instead (Flow analysis), or both (Compare).
+- The module's Java changed too: update the module from the Marketplace, or copy `java/workflowvisualizer/` into the
+  app's `javasource/workflowvisualizer/` (new files: `impl/FlowAnalysis.java`, `impl/Votes.java`, `impl/Scope.java`),
+  then restart the app. Flow analysis and Compare need the new Java (`/workflowvisualizer/flow`).
+
 History: moved here from `Agent_Auto_Test/.concord/widgets/workflowvisualizer`; the first commit is the source
 of the published 1.0.0 (identical to the source map in that package).
 
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).
+
+The toolbar icons are [Lucide](https://lucide.dev) outlines (ISC License, some derived from Feather, MIT); see
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). The same notices are kept as a comment in the built widget
+JavaScript, so they ship inside the .mpk.

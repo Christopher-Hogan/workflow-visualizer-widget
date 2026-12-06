@@ -16,7 +16,9 @@ export function preview(props: WorkflowVisualizerPreviewProps): ReactElement {
         () => buildModelerLayout(SAMPLE_DEFINITION, sampleRecords(), { horizontal, lanes: props.swimlanes, editor, now: new Date() }),
         [horizontal, props.swimlanes, editor]
     );
-    const accent = props.accentColor && props.accentColor.trim() ? { ["--wfv-accent" as string]: props.accentColor.trim() } : {};
+    // the preview gets the expression's text: show a literal like '#00cccc', ignore attribute paths
+    const literal = (props.accentColor ?? "").trim().replace(/^'(.*)'$/, "$1");
+    const accent = /^#[0-9a-f]{3,8}$/i.test(literal) ? { ["--wfv-accent" as string]: literal } : {};
     const name = props.workflowName && props.workflowName.trim() ? props.workflowName.trim() : "the context object's workflow";
     return (
         <div className={classNames("wfv", "wfv-preview", `wfv-scheme-${props.colorScheme}`, props.class)} style={{ ...props.styleObject, ...accent }}>

@@ -50,6 +50,7 @@ public class JA_ReadWorkflowDefinitions extends UserAction<java.lang.Void>
 		long count = 0;
 		int pos = 0;
 		try {
+			collectRoleHints(data);
 			while (pos + 4 <= data.length) {
 				int size = readInt(data, pos);
 				if (size <= 4 || pos + size > data.length) break;
@@ -98,6 +99,104 @@ public class JA_ReadWorkflowDefinitions extends UserAction<java.lang.Void>
 		return null;
 	}
 
+	// ---- Enumeration captions (B3): decision outcomes are stored as Module.Enumeration.Key ----
+
+	private static Map<String, com.mendix.systemwideinterfaces.core.meta.IMetaEnumeration> enums;
+
+	/** The caption of an enumeration value in the app's default language, or null when value is not one. */
+	private static String enumCaption(String value) {
+		int dot = value.lastIndexOf('.');
+		if (dot <= 0) return null;
+		try {
+			if (enums == null) {
+				// the runtime API has no lookup by enumeration name: collect them from the entity attributes
+				enums = new java.util.HashMap<>();
+				for (com.mendix.systemwideinterfaces.core.meta.IMetaObject mo : Core.getMetaObjects()) {
+					for (com.mendix.systemwideinterfaces.core.meta.IMetaPrimitive p : mo.getMetaPrimitives()) {
+						try {
+							com.mendix.systemwideinterfaces.core.meta.IMetaEnumeration e = p.getEnumeration();
+							if (e != null) enums.put(e.getName(), e);
+						} catch (RuntimeException notAnEnumeration) {
+							// not an enumeration attribute
+						}
+					}
+				}
+			}
+			com.mendix.systemwideinterfaces.core.meta.IMetaEnumeration e = enums.get(value.substring(0, dot));
+			if (e == null) return null;
+			com.mendix.systemwideinterfaces.core.meta.IMetaEnumValue v = e.getEnumValues().get(value.substring(dot + 1));
+			if (v == null || v.getI18NCaptionKey() == null) return null;
+			String caption = Core.getInternationalizedString(Core.getDefaultLanguage().getCode(), v.getI18NCaptionKey());
+			return caption == null || caption.isEmpty() ? null : caption;
+		} catch (Exception | LinkageError ex) {
+			LOG.debug("No caption for " + value + ": " + ex);
+			return null;
+		}
+	}
+
+	// ---- Lane hints (B5) ----
+
+	private static final Map<String, List<String>> MICROFLOW_ROLES = new java.util.HashMap<>();
+	private static final Map<String, List<String>> PAGE_ROLES = new java.util.HashMap<>();
+
+	/** Reads the user roles each microflow's XPath names ([%UserRole_X%]) and each page's single non-admin role. */
+	private static void collectRoleHints(byte[] data) {
+		MICROFLOW_ROLES.clear();
+		PAGE_ROLES.clear();
+		java.util.Set<String> admins = new java.util.HashSet<>();
+		Map<String, List<String>> pageAllowed = new java.util.HashMap<>();
+		int pos = 0;
+		try {
+			while (pos + 4 <= data.length) {
+				int size = readInt(data, pos);
+				if (size <= 4 || pos + size > data.length) break;
+				String type = peekType(data, pos);
+				if ("Microflows$Microflow".equals(type)) {
+					Map<String, Object> mf = parseDocument(data, pos);
+					java.util.LinkedHashSet<String> roles = new java.util.LinkedHashSet<>();
+					collectRoleTokens(mf, roles);
+					if (!roles.isEmpty()) MICROFLOW_ROLES.put(str(mf.get("QualifiedName")), new ArrayList<>(roles));
+				} else if ("Forms$Page".equals(type)) {
+					Map<String, Object> pg = parseDocument(data, pos);
+					List<String> allowed = new ArrayList<>();
+					for (Object r : list(pg.get("ModelerAllowedUserRoles"))) allowed.add(str(r));
+					pageAllowed.put(str(pg.get("QualifiedName")), allowed);
+				} else if ("Security$ProjectSecurity".equals(type)) {
+					Map<String, Object> sec = parseDocument(data, pos);
+					for (Object o : list(sec.get("UserRoles"))) {
+						Map<String, Object> ur = map(o);
+						if (ur != null && Boolean.TRUE.equals(ur.get("IsSystemAdministrator"))) admins.add(str(ur.get("Name")));
+					}
+				}
+				pos += size;
+			}
+		} catch (RuntimeException e) {
+			LOG.debug("Lane hints incomplete: " + e);
+		}
+		for (Map.Entry<String, List<String>> e : pageAllowed.entrySet()) {
+			List<String> roles = new ArrayList<>(e.getValue());
+			roles.removeAll(admins);
+			if (roles.size() == 1) PAGE_ROLES.put(e.getKey(), roles);
+		}
+	}
+
+	private static void collectRoleTokens(Object o, java.util.Set<String> roles) {
+		if (o instanceof String) {
+			String s = (String) o;
+			int at = s.indexOf("UserRole_");
+			while (at >= 0) {
+				int end = at + "UserRole_".length();
+				while (end < s.length() && (Character.isLetterOrDigit(s.charAt(end)) || s.charAt(end) == '_')) end++;
+				if (end > at + "UserRole_".length()) roles.add(s.substring(at + "UserRole_".length(), end));
+				at = s.indexOf("UserRole_", end);
+			}
+		} else if (o instanceof Map) {
+			for (Object v : ((Map<?, ?>) o).values()) collectRoleTokens(v, roles);
+		} else if (o instanceof List) {
+			for (Object v : (List<?>) o) collectRoleTokens(v, roles);
+		}
+	}
+
 	// ---- Snapshot storage ----
 
 	private void storeSnapshot(String qualifiedName, String title, String json, int activityCount) throws Exception {
@@ -124,7 +223,7 @@ public class JA_ReadWorkflowDefinitions extends UserAction<java.lang.Void>
 		Map<String, Object> param = map(wf.get("Parameter"));
 		if (param != null) out.put("contextEntity", str(param.get("Entity")));
 		out.put("activities", convertFlow(map(wf.get("Flow"))));
-		// event sub-processes are exported for completeness; the widget does not draw them yet
+		// event sub-processes: the widget shows them as cards that open each one in place of the workflow
 		List<Object> subs = new ArrayList<>();
 		for (Object o : list(wf.get("EventSubProcesses"))) {
 			Map<String, Object> sp = map(o);
@@ -163,6 +262,11 @@ public class JA_ReadWorkflowDefinitions extends UserAction<java.lang.Void>
 				t.put("type", str(target.get("$Type")).replace("Workflows$", ""));
 				if (target.containsKey("XPathConstraint")) t.put("xpath", str(target.get("XPathConstraint")));
 				if (target.containsKey("Microflow")) t.put("microflow", str(target.get("Microflow")));
+				// B5: which user roles a targeting microflow selects (from its XPath), else the only non-admin
+				// role allowed on the task page; the widget uses them as the lane
+				List<String> roles = target.containsKey("Microflow") ? MICROFLOW_ROLES.get(str(target.get("Microflow"))) : null;
+				if ((roles == null || roles.isEmpty()) && page != null) roles = PAGE_ROLES.get(str(page.get("Page")));
+				if (roles != null && !roles.isEmpty()) t.put("roles", new ArrayList<Object>(roles));
 				out.put("targeting", t);
 			}
 			// Jump targets are stored as the target activity's PersistentId (key TargetId).
@@ -173,11 +277,27 @@ public class JA_ReadWorkflowDefinitions extends UserAction<java.lang.Void>
 				Map<String, Object> m = map(oc);
 				if (m == null) continue;
 				Map<String, Object> outc = new LinkedHashMap<>();
-				outc.put("value", m.containsKey("Value") ? str(m.get("Value")) : "");
+				String value = m.containsKey("Value") ? str(m.get("Value")) : "";
+				outc.put("value", value);
+				String caption = enumCaption(value);
+				if (caption != null) outc.put("caption", caption);
 				outc.put("activities", convertFlow(map(m.get("Flow"))));
 				outcomes.add(outc);
 			}
 			if (!outcomes.isEmpty()) out.put("outcomes", outcomes);
+			// boundary events (timers on a task): their records use the event's PersistentId as ModelGUID
+			List<Object> boundary = new ArrayList<>();
+			for (Object be : list(a.get("BoundaryEvents"))) {
+				Map<String, Object> m = map(be);
+				if (m == null) continue;
+				Map<String, Object> b = new LinkedHashMap<>();
+				b.put("id", str(m.get("PersistentId")).toLowerCase());
+				b.put("type", str(m.get("$Type")).replace("Workflows$", "").replace("BoundaryEvent", ""));
+				b.put("caption", str(m.get("Caption")));
+				b.put("activities", convertFlow(map(m.get("Flow"))));
+				boundary.add(b);
+			}
+			if (!boundary.isEmpty()) out.put("boundaryEvents", boundary);
 			acts.add(out);
 		}
 		return acts;
@@ -197,6 +317,10 @@ public class JA_ReadWorkflowDefinitions extends UserAction<java.lang.Void>
 			for (Object oc : list(a.get("Outcomes"))) {
 				Map<String, Object> m = map(oc);
 				if (m != null) n += countFlow(map(m.get("Flow")));
+			}
+			for (Object be : list(a.get("BoundaryEvents"))) {
+				Map<String, Object> m = map(be);
+				if (m != null) n += 1 + countFlow(map(m.get("Flow")));
 			}
 		}
 		return n;
