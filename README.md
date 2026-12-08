@@ -4,6 +4,47 @@ Mendix pluggable web widget (`icxfactory.workflowvisualizer.WorkflowVisualizer`)
 definition and the live state of an instance. It is the client half of the Workflow Visualizer module
 (Marketplace 309764).
 
+## Screenshots
+
+1. One case, live: completed steps are checked, the three parallel impact reviews in progress are outlined, and the steps still to come are greyed out. Hover any step for its state and times.
+
+![One case, live: completed steps are checked, the three parallel impact reviews in progress are outlined, and the steps still to come are greyed out. Hover any step for its state and times.](docs/screenshots/01-single-case-live.png)
+
+2. Flow analysis: 200 change orders on one map. Line width shows how often each path was taken; step colour shows the median time in step, from 20 h to 3.9 d.
+
+![Flow analysis: 200 change orders on one map. Line width shows how often each path was taken; step colour shows the median time in step, from 20 h to 3.9 d.](docs/screenshots/02-flow-analysis-heatmap.png)
+
+3. Compare one case with the set: total time, loops, route and the steps that stand out, with slower steps in orange and repeated steps in purple.
+
+![Compare one case with the set: total time, loops, route and the steps that stand out, with slower steps in orange and repeated steps in purple.](docs/screenshots/03-compare-diagram.png)
+
+4. Compare as a list: each step's time strip against the set, with numbered markers for repeat runs and extra time split into extra runs and speed.
+
+![Compare as a list: each step's time strip against the set, with numbered markers for repeat runs and extra time split into extra runs and speed.](docs/screenshots/04-compare-list.png)
+
+5. A boundary timer drawn on its task with its own path, and each person's vote on the multi-user task.
+
+![A boundary timer drawn on its task with its own path, and each person's vote on the multi-user task.](docs/screenshots/05-case-votes-and-timer.png)
+
+6. Event sub-processes appear as cards above the diagram; open one in place to see how it ran for this case.
+
+![Event sub-processes appear as cards above the diagram; open one in place to see how it ran for this case.](docs/screenshots/06-event-sub-process.png)
+
+7. Drill down into a called workflow, with a breadcrumb back to the parent (up to 3 levels).
+
+![Drill down into a called workflow, with a breadcrumb back to the parent (up to 3 levels).](docs/screenshots/07-call-workflow-drilldown.png)
+
+8. Editor style, horizontal, like the Studio Pro workflow editor: the path taken is solid, branches not taken are dashed, and the timer that fired has its own path.
+
+![Editor style, horizontal, like the Studio Pro workflow editor: the path taken is solid, branches not taken are dashed, and the timer that fired has its own path.](docs/screenshots/08-single-case-editor-style.png)
+
+9. In Studio Pro: drop the widget on a page and it shows a sample process in Design mode. Every option is in the Properties pane.
+
+![In Studio Pro: drop the widget on a page and it shows a sample process in Design mode. Every option is in the Properties pane.](docs/screenshots/09-designer-page-editor.png)
+
+10. Point the widget at a case, a list of cases, or both. Mode picks single case, flow analysis or compare, or Auto decides from what is set.
+
+![Point the widget at a case, a list of cases, or both. Mode picks single case, flow analysis or compare, or Auto decides from what is set.](docs/screenshots/10-designer-properties.png)
 ## Layout
 
 - `src/`: the pluggable widget (TypeScript/React), built with `@mendix/pluggable-widgets-tools`.
