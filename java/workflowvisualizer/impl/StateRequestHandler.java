@@ -417,9 +417,8 @@ public class StateRequestHandler extends RequestHandler {
 	/** The sub-workflow run a Call workflow activity record started, or null (other activities, run gone). */
 	static WorkflowRecord subWorkflowOf(WorkflowActivityRecord r) {
 		try {
-			Optional<? extends WorkflowRecord> sub = r.getSubWorkflow();
-			return sub == null ? null : sub.orElse(null);
-		} catch (RuntimeException | LinkageError e) {
+			return r.getSubWorkflow().orElse(null);
+		} catch (RuntimeException | LinkageError e) { // includes a null Optional from the runtime
 			return null;
 		}
 	}
